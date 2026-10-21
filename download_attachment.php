@@ -16,7 +16,7 @@
 require_once 'session_init.php';
 require_once 'db.php';
 require_once 'Ethicalclearance.php';
-require_once 'FileUpload.php'; // for UPLOAD_BASE_DIR
+require_once 'FileUpload.php'; // for UPLOAD_BASE_DIR (also loads paths.php)
 
 if (!isset($_SESSION['user_id'])) {
     header('Location: login.php');
@@ -61,29 +61,24 @@ if (empty($relativePath)) {
     die("No file attached.");
 }
 
-// SECURITY: resolve against this file's directory (where the path is stored
-// relative to, per FileUpload.php) and confirm the real path stays inside
-// the upload base dir — same guard deleteClearanceFile() uses — before ever
-// touching the filesystem, in case the stored value were ever tampered with.
-$fullPath = __DIR__ . '/' . $relativePath;
-$realBase = realpath(UPLOAD_BASE_DIR);
-$realFile = realpath($fullPath);
-
-if ($realFile === false || $realBase === false || strpos($realFile, $realBase) !== 0) {
+// SECURITY: resolve against RMS_DATA_DIR (where the stored 'uploads/...'
+// path is relative to, see paths.php) and confirm the real path stays
+// strictly inside the upload base dir — same guard deleteClearanceFile()
+// uses — before ever touching the filesystem, in case the stored value were
+// ever tampered with.
+$fullPath = rms_data_path($relativePath);
+if (!rms_path_within($fullPath, UPLOAD_BASE_DIR)) {
     die("File not found.");
 }
+$realFile = realpath($fullPath);
 
-if (!file_exists($realFile)) {
+if ($realFile === false || !is_file($realFile)) {
     die("File no longer exists on server.");
 }
 
 $downloadName = $clearance[$nameColumn] ?? basename($realFile);
 
-header('Content-Type: application/octet-stream');
-header('Content-Disposition: attachment; filename="' . basename($downloadName) . '"');
-header('Content-Length: ' . filesize($realFile));
-header('Cache-Control: must-revalidate');
-header('Pragma: public');
+rms_send_download_headers($realFile, (string)$downloadName);
 
 readfile($realFile);
 exit;

@@ -1,6 +1,8 @@
 <?php
 require_once 'session_init.php';
 require_once 'db.php';
+require_once 'auth.php';   // logAudit()
+require_once 'paths.php';  // RMS_DATA_DIR / rms_path_within()
 
 // Check if user is logged in
 if (!isset($_SESSION['user_id'])) {
@@ -76,16 +78,46 @@ try {
         }
     }
 
-    // Delete the submission
+    // Collect attached files before removing their rows
+    $stmt = $conn->prepare("SELECT file_path FROM submission_files WHERE submission_type = ? AND submission_id = ?");
+    $stmt->execute([$type, $id]);
+    $attachedPaths = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+    // Delete the submission and its file rows together
+    $conn->beginTransaction();
+    $stmt = $conn->prepare("DELETE FROM submission_files WHERE submission_type = ? AND submission_id = ?");
+    $stmt->execute([$type, $id]);
     $stmt = $conn->prepare("DELETE FROM $tableName WHERE id = ?");
-    if ($stmt->execute([$id])) {
+    $deleted = $stmt->execute([$id]);
+    $conn->commit();
+
+    if ($deleted) {
+        // Remove files on disk - only ever inside RMS_DATA_DIR/uploads.
+        $uploadsRoot = RMS_DATA_DIR . '/uploads';
+        foreach ($attachedPaths as $relPath) {
+            if (empty($relPath)) {
+                continue;
+            }
+            $fullPath = rms_data_path($relPath);
+            if (rms_path_within($fullPath, $uploadsRoot)) {
+                $realFile = realpath($fullPath);
+                if ($realFile !== false && is_file($realFile) && !@unlink($realFile)) {
+                    error_log("delete.php: could not remove file $realFile");
+                }
+            }
+        }
+        logAudit($conn, 'DELETE', $tableName, $id);
         $_SESSION['success'] = "Submission deleted successfully!";
     } else {
         $_SESSION['error'] = "Failed to delete submission.";
     }
 
 } catch (PDOException $e) {
-    $_SESSION['error'] = "Error deleting submission: " . $e->getMessage();
+    if ($conn->inTransaction()) {
+        $conn->rollBack();
+    }
+    error_log("delete.php: error deleting $tableName #$id: " . $e->getMessage());
+    $_SESSION['error'] = "Error deleting submission. Please try again or contact support.";
 }
 
 // Redirect back

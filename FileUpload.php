@@ -6,11 +6,72 @@
  *   - Research Attachment (PDF or Word)
  */
 
+require_once __DIR__ . '/paths.php';
+
 /**
  * Upload directory configuration
- * Files stored OUTSIDE web root for security, served via download script
+ * Files stored under RMS_DATA_DIR (outside the deployed code, see paths.php),
+ * served via download scripts. DB keeps the relative 'uploads/...' path.
  */
-define('UPLOAD_BASE_DIR', __DIR__ . '/uploads/ethical_clearance');
+define('UPLOAD_ROOT_DIR', RMS_DATA_DIR . '/uploads');
+define('UPLOAD_BASE_DIR', UPLOAD_ROOT_DIR . '/ethical_clearance');
+
+/**
+ * .htaccess dropped into the uploads root (see uploads.htaccess.example).
+ */
+define('UPLOADS_HTACCESS', "<IfModule mod_authz_core.c>\n    Require all denied\n</IfModule>\n"
+    . "<IfModule !mod_authz_core.c>\n    Order deny,allow\n    Deny from all\n</IfModule>\n");
+
+/**
+ * Ensure the uploads root exists and carries a deny-all .htaccess.
+ */
+function ensureUploadsRootProtected() {
+    if (!is_dir(UPLOAD_ROOT_DIR) && !mkdir(UPLOAD_ROOT_DIR, 0750, true) && !is_dir(UPLOAD_ROOT_DIR)) {
+        throw new Exception("Could not create upload directory");
+    }
+    $htaccess = UPLOAD_ROOT_DIR . '/.htaccess';
+    if (!file_exists($htaccess) || strpos((string)file_get_contents($htaccess), 'Require all denied') === false) {
+        file_put_contents($htaccess, UPLOADS_HTACCESS);
+    }
+}
+
+/**
+ * Generate a stored filename that never contains user input:
+ * '<prefix>_<timestamp>_<random hex>.<ext>'.
+ */
+function generateStoredFilename($prefix, $extension) {
+    $prefix = preg_replace('/[^a-zA-Z0-9_-]/', '_', (string)$prefix);
+    $extension = preg_replace('/[^a-z0-9]/', '', strtolower((string)$extension));
+    return $prefix . '_' . date('YmdHis') . '_' . bin2hex(random_bytes(8)) . '.' . $extension;
+}
+
+/**
+ * Whether the detected MIME type is acceptable for $extension. Office formats
+ * are reported inconsistently by libmagic, so legacy OLE formats also accept
+ * the generic OLE types, and OOXML (zip-based) formats also accept
+ * application/zip / application/octet-stream when the file starts with the
+ * ZIP signature.
+ */
+function isAllowedMimeForExtension($extension, $mimeType, $tmpPath, array $allowedMap) {
+    $allowed = $allowedMap[$extension] ?? [];
+    if (in_array($mimeType, $allowed, true)) {
+        return true;
+    }
+    if (in_array($extension, ['doc', 'xls', 'ppt'], true)) {
+        return in_array($mimeType, ['application/vnd.ms-office', 'application/CDFV2', 'application/x-ole-storage'], true);
+    }
+    if (in_array($extension, ['docx', 'xlsx', 'pptx'], true)
+        && in_array($mimeType, ['application/zip', 'application/octet-stream'], true)) {
+        $fh = @fopen($tmpPath, 'rb');
+        if (!$fh) {
+            return false;
+        }
+        $magic = fread($fh, 4);
+        fclose($fh);
+        return $magic === "PK\x03\x04";
+    }
+    return false;
+}
 
 /**
  * Allowed file types per upload type
@@ -39,15 +100,12 @@ define('ALLOWED_MIME_TYPES', [
 function ensureUploadDir($subdir = '') {
     $dir = UPLOAD_BASE_DIR . ($subdir ? "/{$subdir}" : '');
 
+    // Deny-all .htaccess in the uploads root covers every subfolder.
+    ensureUploadsRootProtected();
+
     if (!is_dir($dir)) {
         if (!mkdir($dir, 0750, true)) {
             throw new Exception("Could not create upload directory");
-        }
-
-        // Create .htaccess to block direct web access
-        $htaccess = UPLOAD_BASE_DIR . '/.htaccess';
-        if (!file_exists($htaccess)) {
-            file_put_contents($htaccess, "Order deny,allow\nDeny from all\n");
         }
 
         // Create index.php to prevent directory listing
@@ -124,8 +182,7 @@ function uploadClearanceFile($file, $type, $appNumber) {
     $mimeType = finfo_file($finfo, $file['tmp_name']);
     finfo_close($finfo);
 
-    $allowedMimes = ALLOWED_MIME_TYPES[$extension] ?? [];
-    if (!in_array($mimeType, $allowedMimes)) {
+    if (!isAllowedMimeForExtension($extension, $mimeType, $file['tmp_name'], ALLOWED_MIME_TYPES)) {
         return ['success' => false, 'error' => "{$typeLabel} file content doesn't match extension"];
     }
 
@@ -137,11 +194,9 @@ function uploadClearanceFile($file, $type, $appNumber) {
         return ['success' => false, 'error' => $e->getMessage()];
     }
 
-    // Generate secure filename
-    $safeOriginal = preg_replace('/[^a-zA-Z0-9._-]/', '_', $originalName);
-    $timestamp = date('YmdHis');
-    $randomSuffix = bin2hex(random_bytes(4));
-    $newFilename = "{$type}_{$timestamp}_{$randomSuffix}_{$safeOriginal}";
+    // Generate secure filename (no user-supplied text; the original name is
+    // returned as 'filename' and stored in the *_filename DB column).
+    $newFilename = generateStoredFilename($type, $extension);
     $targetPath = $targetDir . '/' . $newFilename;
 
     // Move file
@@ -170,18 +225,16 @@ function uploadClearanceFile($file, $type, $appNumber) {
 function deleteClearanceFile($relativePath) {
     if (empty($relativePath)) return true;
 
-    $fullPath = __DIR__ . '/' . $relativePath;
+    $fullPath = rms_data_path($relativePath);
 
     // Security: ensure path is within upload directory
-    $realBase = realpath(UPLOAD_BASE_DIR);
-    $realFile = realpath($fullPath);
-
-    if ($realFile === false || strpos($realFile, $realBase) !== 0) {
-        return false; // Path traversal attempt
+    if (!rms_path_within($fullPath, UPLOAD_BASE_DIR)) {
+        return false; // Missing file or path traversal attempt
     }
 
-    if (file_exists($fullPath)) {
-        return unlink($fullPath);
+    $realFile = realpath($fullPath);
+    if ($realFile !== false && is_file($realFile)) {
+        return unlink($realFile);
     }
 
     return true;
@@ -246,7 +299,7 @@ class FileUpload {
     }
 
     private function uploadBaseDir() {
-        return __DIR__ . '/uploads/submissions';
+        return UPLOAD_ROOT_DIR . '/submissions';
     }
 
     /**
@@ -257,12 +310,9 @@ class FileUpload {
         $base = $this->uploadBaseDir();
         $dir = $base . '/' . $subdir;
 
+        ensureUploadsRootProtected();
         if (!is_dir($base)) {
             mkdir($base, 0750, true);
-        }
-        $htaccess = $base . '/.htaccess';
-        if (!file_exists($htaccess)) {
-            file_put_contents($htaccess, "Order deny,allow\nDeny from all\n");
         }
 
         if (!is_dir($dir)) {
@@ -290,7 +340,7 @@ class FileUpload {
             $stmt->execute([(int)$fileId]);
             $file = $stmt->fetch(PDO::FETCH_ASSOC);
             if ($file) {
-                $file['file_path'] = __DIR__ . '/' . $file['file_path'];
+                $file['file_path'] = rms_data_path($file['file_path']);
             }
             return $file ?: null;
         } catch (PDOException $e) {
@@ -384,15 +434,16 @@ class FileUpload {
         $mimeType = finfo_file($finfo, $fileArray['tmp_name']);
         finfo_close($finfo);
 
-        if (!in_array($mimeType, self::$allowedMimeTypes[$extension], true)) {
+        if (!isAllowedMimeForExtension($extension, $mimeType, $fileArray['tmp_name'], self::$allowedMimeTypes)) {
             throw new Exception("File content doesn't match its extension.");
         }
 
         $subdir = $submissionType . '_' . (int)$submissionId;
         $targetDir = $this->ensureDir($subdir);
 
-        $safeOriginal = preg_replace('/[^a-zA-Z0-9._-]/', '_', $originalName);
-        $newFilename = date('YmdHis') . '_' . bin2hex(random_bytes(4)) . '_' . $safeOriginal;
+        // Stored name never contains user input; the original name is kept
+        // only in submission_files.file_original_name.
+        $newFilename = generateStoredFilename($submissionType, $extension);
         $targetPath = $targetDir . '/' . $newFilename;
 
         if (!move_uploaded_file($fileArray['tmp_name'], $targetPath)) {
@@ -422,7 +473,8 @@ class FileUpload {
         } catch (PDOException $e) {
             // Don't leave an orphaned file on disk if the DB insert failed.
             @unlink($targetPath);
-            throw new Exception("Failed to record uploaded file: " . $e->getMessage());
+            error_log("FileUpload insert failed: " . $e->getMessage());
+            throw new Exception("Failed to record uploaded file.");
         }
     }
 
@@ -441,10 +493,8 @@ class FileUpload {
 
         // Security: ensure the resolved path is actually within the upload
         // directory before unlinking, same guard as deleteClearanceFile().
-        $realBase = realpath($this->uploadBaseDir());
-        $realFile = realpath($file['file_path']);
-        if ($realBase !== false && $realFile !== false && strpos($realFile, $realBase) === 0) {
-            @unlink($realFile);
+        if (rms_path_within($file['file_path'], $this->uploadBaseDir())) {
+            @unlink(realpath($file['file_path']));
         }
 
         try {

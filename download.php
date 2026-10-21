@@ -30,18 +30,20 @@ if (!$fileUpload->canAccessFile($file, $_SESSION['user_id'], $isAdmin)) {
     die("Access denied.");
 }
 
-if (!file_exists($file['file_path'])) {
+// SECURITY: the stored path must resolve to a real file strictly inside
+// RMS_DATA_DIR/uploads (guards against a tampered file_path / traversal).
+if (!rms_path_within($file['file_path'], RMS_DATA_DIR . '/uploads')) {
+    die("File no longer exists on server.");
+}
+$realFile = realpath($file['file_path']);
+if ($realFile === false || !is_file($realFile)) {
     die("File no longer exists on server.");
 }
 
-// Set headers for download
-header('Content-Type: application/octet-stream');
-header('Content-Disposition: attachment; filename="' . $file['file_original_name'] . '"');
-header('Content-Length: ' . filesize($file['file_path']));
-header('Cache-Control: must-revalidate');
-header('Pragma: public');
+// Set headers for download (sanitised filename, nosniff)
+rms_send_download_headers($realFile, (string)($file['file_original_name'] ?? basename($realFile)));
 
 // Output file
-readfile($file['file_path']);
+readfile($realFile);
 exit;
 ?>
