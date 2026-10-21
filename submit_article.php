@@ -9,6 +9,12 @@ if (!isset($_SESSION['user_id'])) {
     exit;
 }
 
+require_once 'auth.php';
+if (!canSubmitResearch()) {
+    http_response_code(403);
+    die('Access denied. Only lecturers, supervisors and administrators can submit research outputs.');
+}
+
 $error = "";
 $success = "";
 
