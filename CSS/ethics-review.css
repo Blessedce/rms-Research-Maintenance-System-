@@ -1,0 +1,31 @@
+/**
+ * ethics_review.php — page-specific bits not shared with any other page:
+ * the student/lecturer badges and the review action form. Link this
+ * AFTER review-cards.css and admin-stats.css.
+ *
+ * The old .stats / .stat-card (h3/p) rules that used to live here were
+ * built for the translucent "cards on a dark gradient header" look this
+ * page used before its visual modernization — the stat widgets now reuse
+ * admin-stats.css's .stats-grid / .stat-card (.stat-label/.stat-number)
+ * convention instead, same as admin.php and users.php, so those rules were
+ * removed rather than left to silently collide with the shared ones (same
+ * .stat-card class name, translucent background would've made the cards
+ * nearly invisible against the page's now-white background).
+ */
+.badge {
+    display: inline-block;
+    padding: 5px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+    color: white;
+}
+.badge-student { background: var(--info-color); }
+.badge-lecturer { background: var(--zcas-grey); }
+
+.review-form {
+    background: white;
+    padding: 20px;
+    border-radius: 8px;
+    margin-top: 15px;
+}

@@ -1,0 +1,82 @@
+/**
+ * search.php — page-specific bits only. Navbar/page-container are
+ * covered by app-shell.css. Link after it.
+ */
+.search-header {
+    background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+    color: white;
+    padding: 2rem;
+    border-radius: 16px;
+    margin-bottom: 2rem;
+}
+.search-header h1 { margin: 0 0 0.5rem 0; font-size: 2rem; }
+
+.search-box {
+    background: white;
+    padding: 2rem;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    margin-bottom: 2rem;
+}
+.search-form { display: grid; grid-template-columns: 1fr; gap: 1.5rem; }
+.search-row { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; }
+.filter-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; }
+
+.results-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1.5rem;
+    padding: 1rem;
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+.results-count { font-size: 1.1rem; font-weight: 600; color: var(--primary-color); }
+
+.result-card {
+    background: white;
+    padding: 1.5rem;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    margin-bottom: 1rem;
+    transition: all 0.3s;
+    border-left: 4px solid;
+}
+.result-card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+.result-card.article    { border-left-color: var(--primary-color); }
+.result-card.conference { border-left-color: var(--secondary-color); }
+.result-card.book       { border-left-color: var(--accent-color); }
+.result-card.chapter    { border-left-color: #17a2b8; }
+.result-card.project    { border-left-color: #28a745; }
+.result-card.grant      { border-left-color: #ffc107; }
+.result-card.patent     { border-left-color: #6610f2; }
+
+.result-type {
+    display: inline-block;
+    padding: 0.25rem 0.75rem;
+    border-radius: 20px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    margin-bottom: 0.5rem;
+    text-transform: uppercase;
+}
+.result-type.article    { background: var(--primary-light); color: var(--primary-color); }
+.result-type.conference { background: #ffe5e5; color: var(--secondary-color); }
+.result-type.book       { background: #fff8e1; color: #d4af37; }
+.result-type.chapter    { background: #e1f5fe; color: #17a2b8; }
+.result-type.project    { background: #e8f5e9; color: #28a745; }
+.result-type.grant      { background: #fff8e1; color: #ffc107; }
+.result-type.patent     { background: #f3e5f5; color: #6610f2; }
+
+.result-title { font-size: 1.25rem; font-weight: 700; color: var(--text-primary); margin: 0.5rem 0; }
+.result-subtitle { color: var(--text-secondary); margin: 0.25rem 0; }
+.result-meta { display: flex; gap: 1.5rem; margin-top: 1rem; color: var(--text-secondary); font-size: 0.9rem; }
+.result-actions { margin-top: 1rem; display: flex; gap: 0.5rem; }
+
+.empty-search { text-align: center; padding: 3rem; background: white; border-radius: 12px; }
+.empty-search-icon { font-size: 4rem; margin-bottom: 1rem; }
+
+@media (max-width: 768px) {
+    .search-row, .filter-row { grid-template-columns: 1fr; }
+}

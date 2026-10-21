@@ -1,0 +1,62 @@
+/**
+ * delete_user.php — the delete-confirmation warning page. .btn-cancel is
+ * already covered by submission-forms.css; .form-actions is overridden
+ * here to center its buttons (this page's only different from the
+ * shared default).
+ */
+.confirm-container {
+    max-width: 600px;
+    margin: 2rem auto;
+    background: white;
+    padding: 2.5rem;
+    border-radius: 16px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    border: 3px solid var(--danger-color);
+}
+
+.warning-header { text-align: center; margin-bottom: 2rem; }
+.warning-icon { font-size: 4rem; margin-bottom: 1rem; }
+.warning-header h1 { color: var(--danger-color); margin: 0 0 0.5rem 0; }
+.warning-header p { color: var(--text-secondary); margin: 0; }
+
+.user-details {
+    background: #fff3cd;
+    padding: 1.5rem;
+    border-radius: 12px;
+    border-left: 4px solid var(--danger-color);
+    margin-bottom: 2rem;
+}
+.user-details h3 { margin: 0 0 1rem 0; color: var(--text-primary); }
+.user-details p { margin: 0.5rem 0; color: var(--text-secondary); }
+.user-details strong { color: var(--text-primary); }
+
+.warning-list {
+    background: #f8d7da;
+    padding: 1.5rem;
+    border-radius: 12px;
+    border-left: 4px solid var(--danger-color);
+    margin-bottom: 2rem;
+}
+.warning-list h4 { margin: 0 0 1rem 0; color: var(--danger-color); }
+.warning-list ul { margin: 0; padding-left: 1.5rem; }
+.warning-list li { margin: 0.5rem 0; color: var(--text-primary); }
+
+.form-actions {
+    justify-content: center;
+}
+
+.btn-danger {
+    background: var(--danger-color);
+    color: white;
+    padding: 12px 24px;
+    border-radius: 8px;
+    font-weight: 600;
+    transition: all 0.3s ease;
+    border: none;
+    cursor: pointer;
+    font-size: 1rem;
+}
+.btn-danger:hover {
+    background: var(--danger-dark);
+    transform: translateY(-2px);
+}

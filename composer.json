@@ -1,0 +1,13 @@
+{
+    "name": "zcasu/rms",
+    "description": "ZCAS University Research Management System",
+    "type": "project",
+    "require": {
+        "php": ">=8.1",
+        "phpmailer/phpmailer": "7.0.2"
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "sort-packages": true
+    }
+}

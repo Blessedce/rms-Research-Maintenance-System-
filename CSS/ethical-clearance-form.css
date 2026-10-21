@@ -1,0 +1,134 @@
+/**
+ * ethical_clearance_form.php — the multi-section application form. This
+ * page's "white header band + white form band, stacked" layout is
+ * different enough from the other review-card pages (review-cards.css)
+ * that it gets its own dedicated file rather than trying to force-fit it
+ * into that shared component.
+ *
+ * Shared elsewhere (style.css): .alert/.alert-error, .required,
+ * .form-group + label, input/select/textarea + focus states.
+ */
+body {
+    font-family: 'Roboto', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: linear-gradient(135deg, var(--zcas-navy) 0%, var(--zcas-gold) 100%);
+    min-height: 100vh;
+    padding: 20px;
+}
+
+.container {
+    max-width: 900px;
+    margin: 0 auto;
+}
+
+.header {
+    background: white;
+    padding: 30px;
+    border-radius: 12px 12px 0 0;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+}
+.header h1 { color: #333; margin-bottom: 10px; }
+
+.badge {
+    display: inline-block;
+    padding: 8px 16px;
+    background: linear-gradient(135deg, var(--zcas-navy) 0%, var(--zcas-gold) 100%);
+    color: white;
+    border-radius: 20px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.form-container {
+    background: white;
+    padding: 40px;
+    border-radius: 0 0 12px 12px;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+}
+
+.form-section {
+    margin-bottom: 40px;
+    padding-bottom: 30px;
+    border-bottom: 2px solid #f0f0f0;
+}
+.form-section:last-child { border-bottom: none; }
+.form-section h2 {
+    color: #333;
+    margin-bottom: 25px;
+    padding-bottom: 15px;
+    border-bottom: 3px solid var(--accent-color);
+}
+
+input[readonly] {
+    background: #f5f5f5;
+    cursor: not-allowed;
+}
+
+.info-box {
+    background: #e8f4f8;
+    border-left: 4px solid var(--info-color);
+    padding: 12px 15px;
+    margin-top: 10px;
+    border-radius: 4px;
+    font-size: 13px;
+    color: #2c3e50;
+}
+
+.checkbox-group {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 15px 0;
+}
+.checkbox-group input[type="checkbox"] {
+    width: auto;
+    cursor: pointer;
+}
+.checkbox-group label {
+    margin: 0;
+    cursor: pointer;
+    font-weight: 500;
+}
+
+.conditional-fields {
+    margin-left: 30px;
+    padding: 15px;
+    background: #f9f9f9;
+    border-left: 3px solid var(--info-color);
+    border-radius: 4px;
+    display: none;
+}
+.conditional-fields.show { display: block; }
+
+.form-actions {
+    display: flex;
+    gap: 15px;
+    margin-top: 30px;
+    padding-top: 30px;
+    border-top: 2px solid #f0f0f0;
+}
+
+.btn {
+    padding: 14px 30px;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s;
+}
+.btn-submit {
+    background: linear-gradient(135deg, var(--zcas-navy) 0%, var(--zcas-gold) 100%);
+    color: white;
+}
+.btn-submit:hover { transform: translateY(-2px); box-shadow: 0 10px 20px rgba(46, 22, 78, 0.35); }
+.btn-cancel {
+    background: #6c757d;
+    color: white;
+}
+
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+
+@media (max-width: 768px) {
+    .two-col { grid-template-columns: 1fr; }
+    .form-container { padding: 20px; }
+}

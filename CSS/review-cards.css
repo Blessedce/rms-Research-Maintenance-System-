@@ -1,0 +1,113 @@
+/**
+ * Shared "gradient-header card" layout — used by every review/list page:
+ * supervisor_review.php, ethics_review.php, topic_review.php,
+ * my_clearances.php, my_topics.php, topic_approval_form.php. All six
+ * defined their own near-identical copy of .container/.header/.content/
+ * .card-title/.card-meta/.empty-state etc. Consolidated here.
+ *
+ * .container defaults to 1200px wide; use a modifier class on pages that
+ * need something different (e.g. <div class="container container-lg">).
+ */
+body {
+    font-family: 'Roboto', 'Segoe UI', sans-serif;
+    background: linear-gradient(135deg, var(--zcas-navy) 0%, var(--zcas-gold) 100%);
+    min-height: 100vh;
+    padding: 20px;
+}
+/* A couple of pages use a navy-to-navy-dark gradient instead of the usual
+ * navy-to-gold — add class="gradient-navy-dark" to <body> for those. */
+body.gradient-navy-dark {
+    background: linear-gradient(135deg, var(--zcas-navy) 0%, var(--zcas-navy-dark) 100%);
+}
+
+.container {
+    max-width: 1200px;
+    margin: 0 auto;
+    background: white;
+    border-radius: 20px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    overflow: hidden;
+}
+.container-lg { max-width: 1400px; }
+.container-sm { max-width: 1100px; }
+.container-xs { max-width: 800px; }
+
+.header {
+    background: linear-gradient(135deg, var(--zcas-navy) 0%, var(--zcas-gold) 100%);
+    color: white;
+    padding: 30px;
+}
+.header h1 { font-size: 26px; margin-bottom: 8px; }
+.header p { opacity: 0.9; }
+.header a { color: var(--zcas-gold); text-decoration: none; font-weight: 600; }
+
+.content {
+    padding: 40px;
+}
+.content textarea,
+.content select {
+    margin: 10px 0;
+}
+
+.card-title { font-size: 19px; font-weight: 700; color: var(--zcas-navy); margin-bottom: 8px; }
+.card-meta { color: #666; font-size: 14px; margin-bottom: 12px; }
+.summary { color: #555; line-height: 1.6; margin: 12px 0; }
+
+/* Both class names are used across pages for the same card shape */
+.clearance-card,
+.topic-card {
+    background: #f8f9fa;
+    border-radius: 12px;
+    padding: 25px;
+    margin-bottom: 20px;
+    border-left: 4px solid var(--zcas-gold);
+}
+
+.attachments {
+    background: white;
+    padding: 14px;
+    border-radius: 8px;
+    margin: 12px 0;
+}
+.attachments a {
+    display: inline-block;
+    padding: 8px 15px;
+    border-radius: 6px;
+    text-decoration: none;
+    color: white;
+    font-size: 13px;
+    font-weight: 600;
+    margin-right: 8px;
+}
+.att-pay { background: var(--info-color); }
+.att-res { background: var(--zcas-grey); }
+
+.empty-state {
+    text-align: center;
+    padding: 50px;
+    color: #666;
+}
+
+.history { margin-top: 30px; }
+.history h3 { color: var(--zcas-navy); margin-bottom: 12px; }
+.history-item {
+    padding: 10px 14px;
+    background: #f8f9fa;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    font-size: 14px;
+    color: #555;
+    display: flex;
+    justify-content: space-between;
+}
+
+.pill {
+    padding: 3px 10px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 600;
+    color: white;
+}
+.pill-approved { background: var(--success-color); }
+.pill-rejected { background: var(--danger-color); }
+.pill-revision_required { background: #ff6b6b; }

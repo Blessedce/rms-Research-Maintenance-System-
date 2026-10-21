@@ -1,0 +1,23 @@
+# Secrets — real values live on the server only (/etc/rms/.env, /var/www/rms-private/)
+.env
+.env.*
+!.env.example
+rms-private/
+*secret*.php
+
+# User data — kept in the server's shared folder, never in Git
+uploads/
+img/
+
+# Database dumps and backups (may contain personal data)
+*.sql.gz
+*.dump
+backups/
+/journal_platform*.sql
+
+# Local tooling
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+*.log

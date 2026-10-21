@@ -1,0 +1,464 @@
+/**
+ * Shared "logged-in app shell" — the top navbar, page header, and
+ * dashboard widgets (stat cards, quick-action cards, activity feed,
+ * collapsible accordion). Originally embedded directly in index.php;
+ * pulled out here so any future page that wants the same shell doesn't
+ * have to copy/paste ~250 lines of CSS to get it.
+ *
+ * (The 3-module dashboard cards — .modules-grid / .module-card — live in
+ * style.css instead, since they're a design-system-level component, not
+ * specific to this one page's shell.)
+ */
+
+/* ---- Role theming ----
+ * The dashboard used to look identical for every role — same navbar, same
+ * hero gradient, same generic "Lecturer"/"Student" tag tucked at the
+ * bottom of the header — so the two views only differed by which module
+ * cards happened to be visible. These variables (set per <body> class:
+ * dashboard-student / dashboard-lecturer / dashboard-admin, see index.php)
+ * give each role its own hero gradient and accent color, so which portal
+ * you're in is obvious at a glance instead of something you have to read
+ * to notice. Falls back to the original navy→gold brand gradient if no
+ * role class is present. */
+body.dashboard-student {
+    --role-gradient-start: var(--zcas-gold-dark);
+    --role-gradient-end: var(--zcas-navy);
+    --role-accent: var(--zcas-gold);
+    --role-accent-contrast: var(--zcas-navy);
+}
+body.dashboard-lecturer {
+    --role-gradient-start: var(--zcas-navy);
+    --role-gradient-end: var(--zcas-navy-dark);
+    --role-accent: var(--zcas-gold);
+    --role-accent-contrast: var(--zcas-navy);
+}
+body.dashboard-admin {
+    --role-gradient-start: var(--zcas-grey-dark);
+    --role-gradient-end: var(--zcas-navy-dark);
+    --role-accent: var(--zcas-grey-tint-30);
+    --role-accent-contrast: var(--zcas-navy-dark);
+}
+
+/* ---- Top navigation ---- */
+.top-navbar {
+    background: linear-gradient(135deg, var(--zcas-blue) 0%, var(--zcas-gold) 100%);
+    box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+}
+
+/* Thin role-colored strip along the very top edge — a quick, consistent
+ * "which portal am I in" signal that doesn't require reading anything. */
+.top-navbar::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 4px;
+    background: var(--role-accent, transparent);
+}
+
+.navbar-container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 0 2rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    height: 70px;
+}
+
+.navbar-logo {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    color: white;
+}
+
+.navbar-logo img {
+    height: 50px;
+}
+
+.navbar-logo h2 {
+    margin: 0;
+    color: white;
+    font-size: 1.25rem;
+}
+
+.navbar-menu {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    list-style: none;
+}
+
+.navbar-menu a {
+    color: white;
+    text-decoration: none;
+    font-weight: 500;
+    padding: 0.5rem 1rem;
+    border-radius: 8px;
+    transition: all 0.3s ease;
+    position: relative;
+}
+
+.navbar-menu a:hover {
+    background: rgba(255,255,255,0.2);
+}
+
+.navbar-menu a.active {
+    background: rgba(255,255,255,0.3);
+}
+
+.badge {
+    background: #ff6b6b;
+    color: white;
+    padding: 2px 8px;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 700;
+    position: absolute;
+    top: 5px;
+    right: 5px;
+}
+
+.user-info {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.5rem 1rem;
+    background: rgba(255,255,255,0.2);
+    border-radius: 10px;
+    color: white;
+}
+
+.user-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--zcas-blue);
+    font-weight: 700;
+    font-size: 1.1rem;
+}
+
+.user-name {
+    font-weight: 600;
+}
+
+/* ---- Page shell ---- */
+.page-container {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 2rem;
+}
+
+.page-header {
+    background: linear-gradient(135deg, var(--role-gradient-start, var(--zcas-blue)) 0%, var(--role-gradient-end, var(--zcas-gold)) 100%);
+    padding: 2.5rem 2rem;
+    border-radius: 16px;
+    box-shadow: 0 10px 30px rgba(46, 22, 78, 0.3);
+    margin-bottom: 2rem;
+    color: white;
+    display: flex;
+    align-items: center;
+    gap: 1.5rem;
+}
+
+.page-header-icon {
+    width: 76px;
+    height: 76px;
+    border-radius: 20px;
+    background: rgba(255,255,255,0.15);
+    border: 1px solid rgba(255,255,255,0.3);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2.25rem;
+    flex-shrink: 0;
+}
+
+.page-header-text {
+    min-width: 0;
+}
+
+.page-header h1 {
+    margin: 0 0 0.5rem 0;
+    color: white;
+    font-size: 2.25rem;
+}
+
+.page-header p {
+    margin: 0;
+    opacity: 0.95;
+    font-size: 1.05rem;
+}
+
+.user-badge-header {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    background: var(--role-accent, rgba(255,255,255,0.2));
+    color: var(--role-accent-contrast, white);
+    padding: 0.4rem 0.9rem;
+    border-radius: 20px;
+    margin-bottom: 0.75rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+@media (max-width: 640px) {
+    .page-header {
+        flex-direction: column;
+        text-align: center;
+    }
+}
+
+/* ---- CSS icons (circular initials badges) ---- */
+.css-icon {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-weight: 700;
+    font-size: 1.5rem;
+    margin: 0 auto 1rem;
+    background: linear-gradient(135deg, var(--zcas-blue) 0%, var(--zcas-gold) 100%);
+}
+
+.css-icon-small {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    flex-shrink: 0;
+    font-size: 1rem;
+}
+
+/* ---- Stats grid ---- */
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 1.5rem;
+    margin: 2rem 0;
+}
+
+.stat-card {
+    background: white;
+    padding: 2rem 1.5rem;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+    border-left: 4px solid var(--zcas-blue);
+    transition: transform 0.3s ease;
+}
+
+.stat-card:hover {
+    transform: translateY(-5px);
+}
+
+.stat-card .number {
+    font-size: 2.5rem;
+    font-weight: 700;
+    color: var(--zcas-blue);
+    margin-bottom: 0.5rem;
+}
+
+.stat-card .label {
+    color: #666;
+    font-size: 0.875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+/* ---- Quick-action cards ---- */
+.quick-actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 1.5rem;
+    margin: 2rem 0;
+}
+
+.action-card {
+    background: white;
+    padding: 2rem 1.5rem;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+    text-align: center;
+    transition: all 0.3s ease;
+    cursor: pointer;
+    text-decoration: none;
+    color: inherit;
+    border: 2px solid transparent;
+}
+
+.action-card:hover {
+    transform: translateY(-8px);
+    box-shadow: 0 12px 24px rgba(46, 22, 78, 0.2);
+    border-color: var(--zcas-blue);
+}
+
+.action-card .label {
+    font-weight: 600;
+    font-size: 1rem;
+    color: #333;
+    display: block;
+    margin-bottom: 0.5rem;
+}
+
+.action-card .sublabel {
+    font-size: 0.75rem;
+    color: #666;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+/* ---- Recent activity feed ---- */
+.recent-activity {
+    background: white;
+    padding: 2rem;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    margin: 2rem 0;
+}
+
+.recent-activity h2 {
+    margin-bottom: 1.5rem;
+    padding-bottom: 1rem;
+    border-bottom: 2px solid #f0f0f0;
+}
+
+.activity-item {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1rem;
+    border-left: 3px solid var(--zcas-blue);
+    background: #f8f9fa;
+    border-radius: 8px;
+    margin-bottom: 0.75rem;
+}
+
+.activity-content {
+    flex-grow: 1;
+}
+
+.activity-type {
+    font-size: 0.75rem;
+    color: var(--zcas-blue);
+    font-weight: 600;
+    text-transform: uppercase;
+}
+
+.activity-title {
+    font-weight: 500;
+    color: #333;
+    margin: 0.25rem 0;
+}
+
+.activity-date {
+    font-size: 0.875rem;
+    color: #666;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 3rem;
+    color: #666;
+}
+
+/* ---- "My Research Submissions" collapsible accordion ---- */
+.collapsible {
+    width: 100%;
+    text-align: left;
+    padding: 1rem 1.5rem;
+    margin-top: 0.75rem;
+    background: white;
+    border: none;
+    border-left: 4px solid var(--zcas-navy);
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+    font-weight: 600;
+    font-size: 1rem;
+    color: #333;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.collapsible:hover,
+.collapsible.active {
+    background: var(--zcas-gold-tint-10);
+}
+
+.content {
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height 0.3s ease;
+    background: #f8f9fa;
+    border-radius: 0 0 10px 10px;
+}
+
+.entry {
+    padding: 1rem 1.5rem;
+    border-bottom: 1px solid #e9ecef;
+}
+
+.entry:last-child {
+    border-bottom: none;
+}
+
+.entry h4 {
+    color: var(--zcas-navy);
+    margin-bottom: 0.5rem;
+}
+
+.entry p {
+    margin: 0.25rem 0;
+    color: #555;
+    font-size: 0.9rem;
+}
+
+.btn-sm {
+    display: inline-block;
+    margin-top: 0.5rem;
+    padding: 6px 14px;
+    font-size: 0.8rem;
+    border-radius: 6px;
+    text-decoration: none;
+}
+
+@media (max-width: 768px) {
+    .navbar-container {
+        flex-wrap: wrap;
+        padding: 0.5rem 1rem;
+    }
+
+    .navbar-menu {
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+
+    .page-header h1 {
+        font-size: 1.75rem;
+    }
+
+    .stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .quick-actions {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}

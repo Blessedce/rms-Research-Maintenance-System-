@@ -1,0 +1,41 @@
+/**
+ * approval_letter.php — the printable official approval certificate.
+ * Deliberately standalone: this is a literal printed document, not an
+ * app screen, so it does NOT use the shared design tokens from style.css
+ * and instead hardcodes the brand's navy (#2E164E) and gold (#E4A024)
+ * directly, with "Bookman Old Style" as the brand's specified print
+ * typeface. Do not link style.css or any other shared CSS file on this
+ * page — it would pull in the app's reset/base rules this document
+ * doesn't want.
+ */
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: 'Bookman Old Style', Georgia, serif; background:#e9ecef; padding:30px 15px; }
+.toolbar { max-width:800px; margin:0 auto 20px; display:flex; gap:12px; justify-content:flex-end; }
+.btn { padding:12px 24px; border:none; border-radius:8px; font-weight:700; cursor:pointer; font-family:'Segoe UI',sans-serif; font-size:14px; text-decoration:none; }
+.btn-print { background:#2E164E; color:white; }
+.btn-back { background:#6c757d; color:white; }
+.letter {
+    max-width:800px; margin:0 auto; background:white; padding:60px 70px;
+    box-shadow:0 10px 40px rgba(0,0,0,0.15); min-height:1000px; position:relative;
+}
+.letterhead { text-align:center; border-bottom:3px double #2E164E; padding-bottom:18px; margin-bottom:25px; }
+.letterhead img { height:75px; margin-bottom:8px; }
+.letterhead h1 { color:#2E164E; font-size:24px; letter-spacing:1px; }
+.letterhead p { color:#E4A024; font-size:12px; margin-top:4px; font-style:italic; }
+.serial { text-align:right; font-size:14px; margin-bottom:20px; }
+.doc-title { text-align:center; font-size:19px; font-weight:bold; letter-spacing:2px; text-decoration:underline; color:#2E164E; margin:25px 0; }
+.meta { margin:20px 0; font-size:15px; line-height:2; }
+.meta strong { display:inline-block; min-width:170px; }
+.body-text { font-size:15px; line-height:1.8; text-align:justify; margin:14px 0; }
+.signature { margin-top:60px; font-size:15px; }
+.signature .name { font-weight:bold; margin-top:50px; }
+.sig-line { width:250px; border-top:1px solid #333; margin-top:55px; margin-bottom:6px; }
+.stamp-area { position:absolute; right:80px; bottom:180px; width:140px; height:140px;
+    border:2px dashed #ccc; border-radius:50%; display:flex; align-items:center;
+    justify-content:center; color:#bbb; font-size:11px; font-family:'Segoe UI',sans-serif; text-align:center; }
+@media print {
+    body { background:white; padding:0; }
+    .toolbar { display:none; }
+    .letter { box-shadow:none; padding:40px 50px; max-width:100%; }
+    .stamp-area { border-color:#eee; color:#eee; }
+}

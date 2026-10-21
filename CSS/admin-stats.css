@@ -1,0 +1,91 @@
+/**
+ * Shared "page header + stat cards" block used by admin.php, users.php,
+ * and analytics.php. All three defined the same page-header gradient and
+ * near-identical stat-card grid, just with a different subset of color
+ * modifiers each — this file is the union of all of them.
+ */
+.page-header {
+    background: linear-gradient(135deg, var(--primary-color), var(--secondary-color));
+    color: white;
+    padding: 2rem;
+    border-radius: 16px;
+    margin-bottom: 2rem;
+}
+.page-header h1 { margin: 0 0 0.5rem 0; font-size: 2rem; }
+.page-header p { margin: 0; opacity: 0.9; }
+
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1.5rem;
+    margin-bottom: 2rem;
+}
+.stat-card {
+    background: white;
+    padding: 1.5rem;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    border-left: 4px solid;
+    transition: all 0.3s;
+}
+.stat-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+}
+/* Clickable variant (users.php uses stat cards as filter links) */
+a.stat-card {
+    text-decoration: none;
+    color: inherit;
+    display: block;
+    cursor: pointer;
+}
+
+.stat-number {
+    font-size: 2.5rem;
+    font-weight: 700;
+    color: var(--primary-color);
+    margin: 0.5rem 0;
+}
+.stat-label {
+    color: var(--text-secondary);
+    font-size: 0.95rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.stat-card.blue   { border-left-color: var(--primary-color); }
+.stat-card.maroon { border-left-color: var(--secondary-color); }
+.stat-card.gold   { border-left-color: var(--accent-color); }
+.stat-card.green  { border-left-color: #28a745; }
+.stat-card.orange { border-left-color: #ff9800; }
+.stat-card.red    { border-left-color: var(--danger-color); }
+.stat-card.gray   { border-left-color: #6c757d; }
+
+@media (max-width: 768px) {
+    .stats-grid { grid-template-columns: 1fr 1fr; }
+}
+
+/* ---- Shared admin table action buttons + empty states ----
+ * Same rules in admin.php and upload_file.php. */
+.btn-small {
+    padding: 0.4rem 0.8rem;
+    font-size: 0.875rem;
+    border-radius: 6px;
+    text-decoration: none;
+    font-weight: 600;
+    transition: all 0.3s;
+}
+.btn-edit { background: var(--primary-color); color: white; }
+.btn-edit:hover { background: var(--primary-dark); transform: translateY(-2px); }
+.btn-delete { background: var(--danger-color); color: white; }
+.btn-delete:hover { background: var(--danger-dark); transform: translateY(-2px); }
+
+.empty-state {
+    text-align: center;
+    padding: 3rem;
+    color: var(--text-secondary);
+}
+.empty-state-icon {
+    font-size: 4rem;
+    margin-bottom: 1rem;
+}

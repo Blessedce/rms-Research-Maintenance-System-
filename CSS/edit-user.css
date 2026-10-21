@@ -1,0 +1,50 @@
+/**
+ * edit_user.php — page-specific bits only. The form container/header/
+ * actions/cancel-button are already covered by submission-forms.css.
+ */
+.user-info-box {
+    background: var(--primary-light);
+    padding: 1.5rem;
+    border-radius: 12px;
+    margin-bottom: 2rem;
+    border-left: 4px solid var(--primary-color);
+}
+.user-info-box h3 { margin: 0 0 0.5rem 0; color: var(--primary-color); }
+.user-info-box p { margin: 0.25rem 0; color: var(--text-secondary); }
+
+.role-checkbox {
+    display: block;
+    padding: 1.5rem;
+    background: white;
+    border: 2px solid var(--border-color);
+    border-radius: 12px;
+    margin-bottom: 1rem;
+    cursor: pointer;
+    transition: all 0.3s;
+}
+.role-checkbox:hover {
+    border-color: var(--primary-color);
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+.role-checkbox input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    margin-right: 1rem;
+    cursor: pointer;
+}
+.role-checkbox.checked {
+    background: var(--primary-light);
+    border-color: var(--primary-color);
+}
+.role-title {
+    font-size: 1.1rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin-bottom: 0.25rem;
+}
+.role-description {
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    margin: 0;
+}

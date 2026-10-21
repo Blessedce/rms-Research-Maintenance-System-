@@ -1,0 +1,93 @@
+/**
+ * upload_file.php — page-specific bits only. Navbar/page-container/
+ * page-header are covered by app-shell.css; stat-style buttons and
+ * empty-state are covered by admin-stats.css. Link after both.
+ */
+.submission-info {
+    background: white;
+    padding: 1.5rem;
+    border-radius: 12px;
+    margin-bottom: 2rem;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    border-left: 4px solid var(--primary-color);
+}
+.submission-info h3 {
+    margin: 0 0 0.5rem 0;
+    color: var(--primary-color);
+}
+.submission-info p {
+    margin: 0;
+    color: var(--text-secondary);
+}
+
+.file-list {
+    background: white;
+    padding: 2rem;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    margin-bottom: 2rem;
+}
+.file-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1.5rem;
+    border-bottom: 1px solid var(--border-color);
+    transition: background 0.3s;
+}
+.file-item:hover {
+    background: var(--primary-light);
+}
+.file-item:last-child { border-bottom: none; }
+.file-icon {
+    width: 50px;
+    height: 50px;
+    background: var(--primary-light);
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    color: var(--primary-color);
+    font-size: 0.875rem;
+}
+.file-info {
+    flex: 1;
+    margin-left: 1rem;
+}
+.file-name {
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 0.25rem;
+}
+.file-meta {
+    color: var(--text-secondary);
+    font-size: 0.875rem;
+}
+.file-actions {
+    display: flex;
+    gap: 0.5rem;
+}
+.upload-zone {
+    border: 2px dashed var(--border-color);
+    border-radius: 12px;
+    padding: 3rem;
+    text-align: center;
+    background: #f8f9fa;
+    margin-bottom: 2rem;
+    transition: all 0.3s;
+    cursor: pointer;
+}
+.upload-zone:hover {
+    border-color: var(--primary-color);
+    background: var(--primary-light);
+}
+.upload-zone.dragover {
+    border-color: var(--primary-color);
+    background: var(--primary-light);
+    transform: scale(1.02);
+}
+.upload-icon {
+    font-size: 4rem;
+    margin-bottom: 1rem;
+}

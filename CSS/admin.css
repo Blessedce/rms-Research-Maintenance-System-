@@ -1,0 +1,72 @@
+/**
+ * admin.php — page-specific bits: the view-tab switcher and the data
+ * table. Link after app-shell.css and admin-stats.css.
+ */
+.navbar-menu a:hover {
+    background: var(--primary-light);
+    color: var(--primary-color);
+}
+.navbar-menu a.active {
+    background: var(--primary-color);
+    color: white;
+}
+
+.view-tabs {
+    display: flex;
+    gap: 1rem;
+    margin-bottom: 2rem;
+    flex-wrap: wrap;
+}
+.view-tab {
+    padding: 0.75rem 1.5rem;
+    background: white;
+    border: 2px solid var(--border-color);
+    border-radius: 8px;
+    text-decoration: none;
+    color: var(--text-primary);
+    font-weight: 600;
+    transition: all 0.3s;
+}
+.view-tab:hover {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+    transform: translateY(-2px);
+}
+.view-tab.active {
+    background: var(--primary-color);
+    color: white;
+    border-color: var(--primary-color);
+}
+
+.data-table {
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    overflow: hidden;
+}
+.table-header {
+    background: var(--primary-color);
+    color: white;
+    padding: 1.5rem;
+}
+.table-header h2 { margin: 0; font-size: 1.5rem; }
+
+table { width: 100%; border-collapse: collapse; }
+thead { background: var(--primary-light); }
+th {
+    padding: 1rem;
+    text-align: left;
+    font-weight: 600;
+    color: var(--primary-color);
+    border-bottom: 2px solid var(--primary-color);
+}
+td { padding: 1rem; border-bottom: 1px solid var(--border-color); }
+tbody tr:hover { background: var(--primary-light); }
+
+.action-buttons { display: flex; gap: 0.5rem; }
+
+@media (max-width: 768px) {
+    .view-tabs { flex-direction: column; }
+    table { font-size: 0.875rem; }
+    td, th { padding: 0.75rem 0.5rem; }
+}

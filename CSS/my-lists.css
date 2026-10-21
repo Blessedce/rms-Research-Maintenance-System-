@@ -1,0 +1,101 @@
+/**
+ * Shared "My X" list pages — my_clearances.php and my_topics.php. Both
+ * show a student's own submissions as a card list with a colored header
+ * that has action buttons in it. Link this AFTER review-cards.css — it
+ * intentionally overrides a few of that file's rules (button sizing,
+ * card-title color, card border color) to match this pair of pages'
+ * specific look.
+ */
+.header-actions {
+    display: flex;
+    gap: 15px;
+    margin-top: 20px;
+}
+
+.btn {
+    padding: 10px 20px;
+    border: none;
+    border-radius: 8px;
+    text-decoration: none;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s;
+}
+.btn-primary {
+    background: white;
+    color: var(--zcas-navy);
+}
+.btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 15px rgba(255,255,255,0.3);
+}
+.btn-secondary {
+    background: rgba(255,255,255,0.2);
+    color: white;
+    border: 2px solid white;
+}
+
+.clearance-card,
+.topic-card {
+    border-left-color: var(--zcas-navy);
+    transition: all 0.3s;
+}
+.clearance-card:hover,
+.topic-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+}
+
+.card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 15px;
+}
+.card-title {
+    color: #333;
+    font-size: 20px;
+    margin-bottom: 5px;
+}
+.card-content {
+    color: #555;
+    line-height: 1.6;
+    margin: 15px 0;
+}
+.card-footer {
+    display: flex;
+    gap: 15px;
+    margin-top: 15px;
+    padding-top: 15px;
+    border-top: 1px solid #dee2e6;
+}
+
+.empty-state img {
+    width: 200px;
+    opacity: 0.5;
+    margin-bottom: 20px;
+}
+.empty-state h3 {
+    color: #666;
+    margin-bottom: 10px;
+}
+
+.timeline {
+    margin-top: 10px;
+    padding-left: 20px;
+    border-left: 2px solid #e0e0e0;
+}
+.timeline-item {
+    padding: 8px 0;
+    padding-left: 15px;
+    position: relative;
+    font-size: 13px;
+    color: #666;
+}
+.timeline-item:before {
+    content: '\2022';
+    position: absolute;
+    left: -6px;
+    font-size: 20px;
+    color: var(--zcas-navy);
+}
