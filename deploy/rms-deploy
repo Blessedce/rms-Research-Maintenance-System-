@@ -173,7 +173,7 @@ pending_migrations() {
 }
 
 run_migrations() {
-    local release_dir="$1" pending name backup
+    local release_dir="$1" pending name backup err
     mysql_setup
     db -e "CREATE TABLE IF NOT EXISTS schema_migrations (
              version varchar(255) NOT NULL PRIMARY KEY,
@@ -197,8 +197,9 @@ run_migrations() {
     while IFS= read -r name; do
         [[ -n "$name" ]] || continue
         log "Applying migration $name"
-        if ! db < "$release_dir/database/migrations/$name"; then
-            log "Migration $name failed. Database backup: $backup"
+        if ! err="$(db < "$release_dir/database/migrations/$name" 2>&1)"; then
+            log "Migration $name failed: $(printf '%s' "$err" | grep -E '^ERROR' | head -n 3 | tr '\n' ' ')"
+            log "Database backup: $backup"
             return 1
         fi
         db -e "INSERT INTO schema_migrations (version) VALUES ('${name//\'/}')"
