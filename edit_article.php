@@ -54,12 +54,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
         $journal = htmlspecialchars(trim($_POST['journal']), ENT_QUOTES, 'UTF-8');
-        $article = htmlspecialchars(trim($_POST['article']), ENT_QUOTES, 'UTF-8');
+        $articleTitle = htmlspecialchars(trim($_POST['article']), ENT_QUOTES, 'UTF-8');
         $publicationDate = trim($_POST['publication_date']);
         $schoolId = (int)$_POST['school_id'];
         $issnNumber = htmlspecialchars(trim($_POST['issn_number']), ENT_QUOTES, 'UTF-8');
 
-        if (empty($journal) || empty($article) || empty($publicationDate) || empty($schoolId) || empty($issnNumber)) {
+        if (empty($journal) || empty($articleTitle) || empty($publicationDate) || empty($schoolId) || empty($issnNumber)) {
             throw new Exception("All fields are required.");
         }
 
@@ -67,7 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // future refactor that drops the ownership check above can't silently reopen
         // the IDOR.
         $ownerScope = $isAdmin ? null : (int)$_SESSION['user_id'];
-        if ($articleObj->updateArticle($articleId, $journal, $article, $publicationDate, $schoolId, $issnNumber, $ownerScope)) {
+        if ($articleObj->updateArticle($articleId, $journal, $articleTitle, $publicationDate, $schoolId, $issnNumber, $ownerScope)) {
             $_SESSION['success'] = "✓ Article updated successfully!";
             header('Location: index.php');
             exit;
@@ -189,7 +189,7 @@ if (empty($_SESSION['csrf_token'])) {
                         name="issn_number"
                         required
                         pattern="[0-9]{4}-[0-9]{3}[0-9X]"
-                        value="<?php echo htmlspecialchars($article['ISSN_number']); ?>"
+                        value="<?php echo htmlspecialchars($article['ISSN_number'] ?? ''); ?>"
                     >
                     <small style="color: var(--text-secondary); font-size: 0.875rem;">Format: XXXX-XXXX</small>
                 </div>

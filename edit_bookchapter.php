@@ -53,12 +53,15 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $error = "Invalid security token. Please refresh and try again.";
     } else {
         $chapterTitle = trim($_POST['chapter_title']);
-        $chapterNumber = trim($_POST['chapter_number']);
-        $description = trim($_POST['description']);
+        $chapterNumberRaw = trim((string)($_POST['chapter_number'] ?? ''));
+        $chapterNumber = ctype_digit($chapterNumberRaw) ? (int)$chapterNumberRaw : 0;
+        $description = trim((string)($_POST['description'] ?? ''));
         $publicationDate = trim($_POST['publication_date']);
 
-        if (empty($chapterTitle) || empty($chapterNumber) || empty($description) || empty($publicationDate)) {
-            $error = "All fields are required.";
+        if (empty($chapterTitle) || $chapterNumberRaw === '' || empty($publicationDate)) {
+            $error = "Please fill in all required fields.";
+        } elseif ($chapterNumber < 1) {
+            $error = "Chapter number must be a whole number of 1 or more.";
         } else {
             try {
                 // Defense in depth: scope the UPDATE itself to the owner unless admin, so a
@@ -143,24 +146,25 @@ if (empty($_SESSION['csrf_token'])) {
                 <div class="form-group">
                     <label for="chapter_number">Chapter Number <span class="required">*</span></label>
                     <input
-                        type="text"
+                        type="number"
                         id="chapter_number"
                         name="chapter_number"
                         required
-                        value="<?php echo htmlspecialchars($chapter['chapter_number']); ?>"
-                        placeholder="e.g., Chapter 3 or 3"
+                        min="1"
+                        step="1"
+                        value="<?php echo htmlspecialchars((string)$chapter['chapter_number']); ?>"
+                        placeholder="e.g., 3"
                     >
                 </div>
 
                 <div class="form-group">
-                    <label for="description">Description <span class="required">*</span></label>
+                    <label for="description">Description</label>
                     <textarea
                         id="description"
                         name="description"
-                        required
                         rows="5"
                         placeholder="Provide a brief description of the chapter"
-                    ><?php echo htmlspecialchars($chapter['description']); ?></textarea>
+                    ><?php echo htmlspecialchars($chapter['description'] ?? ''); ?></textarea>
                 </div>
 
                 <div class="form-group">

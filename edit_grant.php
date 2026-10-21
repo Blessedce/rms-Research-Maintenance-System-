@@ -55,13 +55,14 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
         $title = trim($_POST['title']);
         $description = trim($_POST['description']);
         $grantDate = trim($_POST['grant_date']);
-        $amount = trim($_POST['amount']);
+        $amountRaw = str_replace(',', '', trim((string)($_POST['amount'] ?? '')));
+        $amount = is_numeric($amountRaw) ? (float)$amountRaw : 0.0;
         $fundingAgency = trim($_POST['funding_agency']);
 
-        if (empty($title) || empty($description) || empty($grantDate) || empty($amount) || empty($fundingAgency)) {
+        if (empty($title) || empty($description) || empty($grantDate) || $amountRaw === '' || empty($fundingAgency)) {
             $error = "All fields are required.";
-        } elseif (!is_numeric(str_replace(',', '', $amount))) {
-            $error = "Please enter a valid amount.";
+        } elseif (!is_numeric($amountRaw) || !is_finite($amount) || $amount <= 0 || $amount >= 1e13) {
+            $error = "Please enter a valid amount greater than zero.";
         } else {
             try {
                 // Defense in depth: scope the UPDATE itself to the owner unless admin, so a

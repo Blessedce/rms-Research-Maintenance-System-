@@ -149,7 +149,7 @@ if (empty($_SESSION['csrf_token'])) {
                         required
                         rows="5"
                         placeholder="Provide detailed information about the research project"
-                    ><?php echo htmlspecialchars($project['description']); ?></textarea>
+                    ><?php echo htmlspecialchars($project['description'] ?? ''); ?></textarea>
                 </div>
 
                 <div class="form-row">
