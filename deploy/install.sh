@@ -248,6 +248,15 @@ else
     HC_ARGS=(-fsS -m 10); [[ -n "$HC_HOST" ]] && HC_ARGS+=(-H "Host: $HC_HOST")
     if curl "${HC_ARGS[@]}" "$HC_URL" 2>/dev/null | grep -q '^OK'; then
         ok "site is answering from the new release (old site kept at $BACKUP)"
+        # Catch files uploaded to the old site between step 5 and the switch
+        # (copy only files that aren't in shared/ yet; never overwrite).
+        for d in uploads img; do
+            if [[ -d "$BACKUP/$d" ]]; then
+                cp -an "$BACKUP/$d/." "$RMS_BASE/shared/$d/"
+            fi
+        done
+        chown -R "$WEB_USER:$WEB_USER" "$RMS_BASE/shared/uploads"
+        ok "re-synced any uploads made during the switch"
     else
         warn "Health check failed — putting the old site back"
         rm -f "$LIVE_DIR"; mv "$BACKUP" "$LIVE_DIR"; reload
