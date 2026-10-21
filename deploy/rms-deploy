@@ -331,6 +331,10 @@ cmd_deploy() {
         log "HTTP health check failed after switch — rolling back to ${previous:-nothing}"
         if [[ -n "$previous" && -d "$RELEASES_DIR/$previous" ]]; then
             switch_to "$RELEASES_DIR/$previous"
+            # Drop the broken release so 'rms-deploy rollback' (newest release
+            # that isn't live) can never pick it, and it doesn't count
+            # towards KEEP_RELEASES.
+            rm -rf "$release_dir"
         fi
         echo "$target" > "$STATE_DIR/failed_sha"
         log "DEPLOY FAILED for ${target:0:7}: site did not answer OK. Rolled back. (Database migrations, if any, were NOT reverted.)"
@@ -347,7 +351,10 @@ cmd_rollback() {
     local to="${1:-}" live
     live="$(current_release)"
     if [[ -z "$to" ]]; then
-        to="$(ls -1t "$RELEASES_DIR" | grep -vxF "$live" | head -n 1 || true)"
+        # Release ids start with a timestamp: take the newest one OLDER than
+        # the live release (not just "newest that isn't live", which after a
+        # rollback could be a newer, broken release).
+        to="$(ls -1 "$RELEASES_DIR" | sort -r | awk -v live="$live" 'live == "" || $0 < live' | head -n 1 || true)"
     fi
     [[ -n "$to" && -d "$RELEASES_DIR/$to" ]] || die "No release to roll back to (have: $(ls -1 "$RELEASES_DIR" | tr '\n' ' '))"
     switch_to "$RELEASES_DIR/$to"
