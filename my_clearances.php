@@ -9,6 +9,7 @@ requireLogin();
 $userId = $_SESSION['user_id'];
 $clearanceObj = new EthicalClearance($conn);
 $clearances = $clearanceObj->getByUser($userId);
+$flash = getFlashMessage();
 
 // Status badge colors
 function getStatusBadge($status) {
@@ -51,6 +52,10 @@ function getStatusBadge($status) {
         </div>
 
         <div class="content">
+            <?php if ($flash): ?>
+                <div class="alert alert-<?php echo htmlspecialchars($flash['type']); ?>"><?php echo htmlspecialchars($flash['message']); ?></div>
+            <?php endif; ?>
+
             <?php if (empty($clearances)): ?>
                 <div class="empty-state">
                     <h3>No Applications Yet</h3>
@@ -85,7 +90,7 @@ function getStatusBadge($status) {
                             <div class="card-content">
                                 <strong>Supervisor:</strong> <?php echo htmlspecialchars($clearance['supervisor_name'] ?? 'Not assigned'); ?>
                                 <?php if ($clearance['supervisor_approval_status'] !== 'not_required'): ?>
-                                    | Status: <strong><?php echo ucfirst($clearance['supervisor_approval_status']); ?></strong>
+                                    | Status: <strong><?php echo $clearance['supervisor_approval_status'] === 'rejected' ? 'Revisions requested' : htmlspecialchars(ucfirst($clearance['supervisor_approval_status'])); ?></strong>
                                 <?php endif; ?>
                             </div>
                         <?php endif; ?>
@@ -127,6 +132,13 @@ function getStatusBadge($status) {
                                 </div>
                             <?php endif; ?>
 
+                            <?php if ($clearance['status'] === 'revision_required'): ?>
+                                <div class="timeline-item" style="color:#ff6b6b;">
+                                    🔄 <?php echo ($clearance['user_type'] === 'student' && $clearance['supervisor_approval_status'] === 'rejected') ? 'Your supervisor' : 'The ethics committee'; ?>
+                                    requested revisions - please revise and resubmit
+                                </div>
+                            <?php endif; ?>
+
                             <?php if ($clearance['status'] === 'rejected'): ?>
                                 <div class="timeline-item" style="color:#dc3545;">
                                     ❌ Application rejected
@@ -165,7 +177,7 @@ function getStatusBadge($status) {
                                 </a>
                             <?php endif; ?>
 
-                            <?php if (in_array($clearance['status'], ['revision_required', 'rejected'])): ?>
+                            <?php if ($clearance['status'] === 'revision_required'): ?>
                                 <a href="ethical_clearance_form.php?resubmit=<?php echo $clearance['id']; ?>" class="btn btn-primary">
                                     🔄 Revise & Resubmit
                                 </a>

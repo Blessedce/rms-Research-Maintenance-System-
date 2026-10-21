@@ -2,7 +2,7 @@
 /**
  * Ethical Approval Letter — ZCAS University
  * Renders the official approval letter (print to PDF via browser)
- * Access: applicant, their supervisor, or admin
+ * Access: applicant, their supervisor/co-supervisors, or admin
  */
 require_once 'session_init.php';
 require_once 'db.php';
@@ -28,8 +28,13 @@ if ($cl['status'] !== 'approved') die('Letter is only available for approved app
 // Authorization
 $userId = $_SESSION['user_id'];
 $isAdmin = in_array('admin', $_SESSION['roles'] ?? []);
-$isOwner = ($cl['user_id'] == $userId);
-$isSupervisor = !empty($cl['supervisor_id']) && ($cl['supervisor_id'] == $userId);
+$isOwner = (int)$cl['user_id'] === (int)$userId;
+$supervisorIds = array_filter([
+    $cl['supervisor_id'] ?? null,
+    $cl['co_supervisor1_id'] ?? null,
+    $cl['co_supervisor2_id'] ?? null,
+]);
+$isSupervisor = in_array((int)$userId, array_map('intval', $supervisorIds), true);
 if (!$isAdmin && !$isOwner && !$isSupervisor) die('Access denied');
 
 // Serial number: YEAR/MONTH/paddedID (e.g. 2026/6/058)
@@ -43,7 +48,7 @@ $years = max(1, round(($expiryTs - $approvalTs) / (365 * 86400)));
 $periodLabel = $years == 1 ? 'One Year' : $years . ' Years';
 
 // Applicant ID: student_id or user id
-$applicantId = $cl['student_id'] ?? ('U' . $cl['user_id']);
+$applicantId = $cl['student_id'] ?: ('U' . $cl['user_id']);
 $applicantName = $cl['user_type'] === 'lecturer'
     ? ($cl['investigator_name'] ?? $cl['applicant_name'])
     : $cl['applicant_name'];

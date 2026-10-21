@@ -18,6 +18,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $action = $_POST['action'];
         $comments = sanitizeInput($_POST['comments']);
         $expiryYears = (int)($_POST['expiry_years'] ?? 3);
+        if (!in_array($expiryYears, EthicalClearance::EXPIRY_YEARS, true)) {
+            throw new Exception("Invalid approval period. Choose 1, 2, 3 or 5 years.");
+        }
 
         $clearanceObj->ethicsCommitteeReview($clearanceId, $_SESSION['user_id'], $action, $comments, $expiryYears);
         setFlashMessage("Review completed!", "success");
@@ -28,7 +31,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 }
 
-$clearances = $clearanceObj->getAllForReview();
+// Reviewers never see (or review) their own applications
+$clearances = $clearanceObj->getAllForReview($_SESSION['user_id']);
 $stats = $clearanceObj->getStatistics();
 $flash = getFlashMessage();
 ?>

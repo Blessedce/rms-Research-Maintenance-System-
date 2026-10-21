@@ -6,6 +6,15 @@ require_once 'auth.php';
 
 requireLogin();
 
+// Only lecturers / supervisors / admins may review.
+if (!(hasRole('lecturer') || hasRole('admin') || isLecturer() || isAdmin() || isSupervisor())) {
+    die("
+        <h1>Access Denied</h1>
+        <p>Only lecturers, supervisors and administrators can review topic proposals.</p>
+        <a href='index.php'>Go to Dashboard</a>
+    ");
+}
+
 $supervisorId = $_SESSION['user_id'];
 $topicObj = new TopicApproval($conn);
 $error = '';

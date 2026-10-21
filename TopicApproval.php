@@ -45,6 +45,54 @@ class TopicApproval {
     }
 
     /**
+     * SQL condition (alias `u`) for a user who may act as a supervisor:
+     * an ACTIVE account that is a lecturer/admin by user_type or by role.
+     */
+    private const ELIGIBLE_SUPERVISOR_SQL = "
+        u.status = 'active'
+        AND (
+            u.user_type IN ('lecturer', 'admin')
+            OR EXISTS (
+                SELECT 1 FROM user_roles ur
+                JOIN roles r ON ur.role_id = r.id
+                WHERE ur.user_id = u.id AND r.name IN ('lecturer', 'admin')
+            )
+        )
+    ";
+
+    /**
+     * True if $userId may supervise $applicantId: an active lecturer/admin
+     * who is not the applicant themself.
+     */
+    public function isEligibleSupervisor($userId, $applicantId) {
+        $userId = (int)$userId;
+        if ($userId <= 0 || $userId === (int)$applicantId) {
+            return false;
+        }
+        $stmt = $this->conn->prepare("
+            SELECT 1 FROM users u
+            WHERE u.id = ? AND " . self::ELIGIBLE_SUPERVISOR_SQL . "
+            LIMIT 1
+        ");
+        $stmt->execute([$userId]);
+        return (bool)$stmt->fetchColumn();
+    }
+
+    /**
+     * Supervisors an applicant may choose from (same rule as isEligibleSupervisor).
+     */
+    public function getEligibleSupervisors($applicantId) {
+        $stmt = $this->conn->prepare("
+            SELECT u.id, u.username, u.email, u.qualifications
+            FROM users u
+            WHERE u.id <> ? AND " . self::ELIGIBLE_SUPERVISOR_SQL . "
+            ORDER BY u.username
+        ");
+        $stmt->execute([(int)$applicantId]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
      * Submit a new topic proposal.
      */
     public function submit($data) {
@@ -53,6 +101,10 @@ class TopicApproval {
             if (empty($data[$field])) {
                 throw new Exception("Field '$field' is required.");
             }
+        }
+
+        if (!$this->isEligibleSupervisor($data['supervisor_id'], $data['user_id'])) {
+            throw new Exception("Please select a valid supervisor. Supervisors must be active lecturers or administrators, and you cannot supervise your own proposal.");
         }
 
         try {
@@ -99,8 +151,15 @@ class TopicApproval {
             );
 
             $this->conn->commit();
+        } catch (Throwable $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+            throw new Exception("Failed to submit topic proposal: " . $e->getMessage());
+        }
 
-            // Email notifications (best-effort, after commit)
+        // Email notifications (best-effort, after commit; never fails the submission)
+        try {
             if (!empty($data['supervisor_email'])) {
                 sendEmail(
                     $data['supervisor_email'],
@@ -113,16 +172,15 @@ class TopicApproval {
                     "Best regards,\nZCAS University Research Office"
                 );
             }
-
-            return [
-                'success' => true,
-                'topic_id' => $topicId,
-                'application_number' => $appNumber
-            ];
-        } catch (PDOException $e) {
-            $this->conn->rollBack();
-            throw new Exception("Failed to submit topic proposal: " . $e->getMessage());
+        } catch (Throwable $e) {
+            error_log("Topic submission email failed: " . $e->getMessage());
         }
+
+        return [
+            'success' => true,
+            'topic_id' => $topicId,
+            'application_number' => $appNumber
+        ];
     }
 
     /**
@@ -136,19 +194,31 @@ class TopicApproval {
         try {
             $this->conn->beginTransaction();
 
+            $lock = $this->conn->prepare("SELECT user_id, supervisor_id, status FROM {$this->table} WHERE id = ? FOR UPDATE");
+            $lock->execute([$topicId]);
+            $current = $lock->fetch(PDO::FETCH_ASSOC);
+            if (!$current) {
+                throw new Exception("Topic proposal not found.");
+            }
+            if ((int)$current['user_id'] === (int)$supervisorId) {
+                throw new Exception("You cannot review your own topic proposal.");
+            }
+
             $decisionDate = ($action === 'approved' || $action === 'rejected') ? date('Y-m-d H:i:s') : null;
 
+            // Revisions are handled by proposing a new topic (no in-place
+            // resubmission), so only 'submitted' proposals are reviewable.
             $stmt = $this->conn->prepare("
                 UPDATE {$this->table}
                 SET status = ?,
                     supervisor_comments = ?,
                     decision_date = ?
-                WHERE id = ? AND supervisor_id = ?
+                WHERE id = ? AND supervisor_id = ? AND user_id <> ? AND status = 'submitted'
             ");
-            $stmt->execute([$action, $comments, $decisionDate, $topicId, $supervisorId]);
+            $stmt->execute([$action, $comments, $decisionDate, $topicId, $supervisorId, $supervisorId]);
 
             if ($stmt->rowCount() === 0) {
-                throw new Exception("Topic proposal not found or you are not the assigned supervisor.");
+                throw new Exception("This topic is no longer awaiting your review.");
             }
 
             $topic = $this->getTopicById($topicId);
@@ -168,8 +238,18 @@ class TopicApproval {
             );
 
             $this->conn->commit();
+        } catch (Throwable $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+            if ($e instanceof PDOException) {
+                throw new Exception("Topic review failed: " . $e->getMessage());
+            }
+            throw $e;
+        }
 
-            // Email notification (best-effort, after commit)
+        // Email notification (best-effort, after commit; never fails the review)
+        try {
             $studentEmail = $topic['applicant_email'] ?? null;
             $studentName  = $topic['applicant_name'] ?? 'Student';
             if ($studentEmail) {
@@ -183,12 +263,11 @@ class TopicApproval {
                     "Best regards,\nZCAS University Research Office"
                 );
             }
-
-            return true;
-        } catch (PDOException $e) {
-            $this->conn->rollBack();
-            throw new Exception("Topic review failed: " . $e->getMessage());
+        } catch (Throwable $e) {
+            error_log("Topic review email failed: " . $e->getMessage());
         }
+
+        return true;
     }
 
     /**

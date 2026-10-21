@@ -21,20 +21,15 @@ if (empty($user['programme'])) {
     $user['programme'] = $_SESSION['sis_programme'] ?? 'Not specified';
 }
 
-$supervisors = $conn->query("
-    SELECT id, username, email, qualifications
-    FROM users
-    WHERE user_type IN ('lecturer', 'admin')
-    ORDER BY username
-")->fetchAll(PDO::FETCH_ASSOC);
+$topicObj = new TopicApproval($conn);
+// Same eligibility rule the model enforces on submit (active lecturer/admin, not yourself)
+$supervisors = $topicObj->getEligibleSupervisors($userId);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         if (!verifyCSRFToken($_POST['csrf_token'] ?? '')) {
             throw new Exception("Invalid security token");
         }
-
-        $topicObj = new TopicApproval($conn);
 
         $data = [
             'user_id' => $userId,
@@ -44,8 +39,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'research_area' => sanitizeInput($_POST['research_area'] ?? ''),
             'background' => sanitizeInput($_POST['background']),
             'objectives' => sanitizeInput($_POST['objectives'] ?? ''),
-            'supervisor_id' => (int)$_POST['supervisor_id'],
+            'supervisor_id' => (int)($_POST['supervisor_id'] ?? 0),
         ];
+
+        if (!$topicObj->isEligibleSupervisor($data['supervisor_id'], $userId)) {
+            throw new Exception("Please select a valid supervisor from the list. Supervisors must be active lecturers or administrators, and you cannot select yourself.");
+        }
 
         $supStmt = $conn->prepare("SELECT username, email FROM users WHERE id = ?");
         $supStmt->execute([$data['supervisor_id']]);

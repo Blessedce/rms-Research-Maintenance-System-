@@ -6,6 +6,15 @@ require_once 'auth.php';
 
 requireLogin();
 
+// Only lecturers / supervisors / admins may review.
+if (!(hasRole('lecturer') || hasRole('admin') || isLecturer() || isAdmin() || isSupervisor())) {
+    die("
+        <h1>Access Denied</h1>
+        <p>Only lecturers, supervisors and administrators can review ethical clearance applications.</p>
+        <a href='index.php'>Go to Dashboard</a>
+    ");
+}
+
 $supervisorId = $_SESSION['user_id'];
 $clearanceObj = new EthicalClearance($conn);
 $error = '';
@@ -32,11 +41,11 @@ $stmt = $conn->prepare("
     SELECT ec.*, COALESCE(u.full_name, u.username) AS applicant_name, u.email AS applicant_email
     FROM ethical_clearances ec
     JOIN users u ON ec.user_id = u.id
-    WHERE ec.supervisor_id = ? AND ec.supervisor_approval_status = 'pending'
-      AND ec.status IN ('submitted','supervisor_review')
+    WHERE ec.supervisor_id = ? AND ec.user_id <> ? AND ec.supervisor_approval_status = 'pending'
+      AND ec.status = 'submitted'
     ORDER BY ec.submission_date ASC
 ");
-$stmt->execute([$supervisorId]);
+$stmt->execute([$supervisorId, $supervisorId]);
 $clearances = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // Recent decisions by this supervisor

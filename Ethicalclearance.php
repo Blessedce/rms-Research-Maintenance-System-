@@ -43,6 +43,75 @@ class EthicalClearance {
         }
     }
 
+    /** Allowed values for review_type. */
+    public const REVIEW_TYPES = ['normal', 'expedited', 'full_board'];
+
+    /** Allowed approval periods (years) for an ethics approval. */
+    public const EXPIRY_YEARS = [1, 2, 3, 5];
+
+    /**
+     * SQL condition (alias `u`) for a user who may act as a supervisor:
+     * an ACTIVE account that is a lecturer/admin by user_type or by role.
+     */
+    private const ELIGIBLE_SUPERVISOR_SQL = "
+        u.status = 'active'
+        AND (
+            u.user_type IN ('lecturer', 'admin')
+            OR EXISTS (
+                SELECT 1 FROM user_roles ur
+                JOIN roles r ON ur.role_id = r.id
+                WHERE ur.user_id = u.id AND r.name IN ('lecturer', 'admin')
+            )
+        )
+    ";
+
+    /**
+     * True if $userId may supervise $applicantId: an active lecturer/admin
+     * who is not the applicant themself.
+     */
+    public function isEligibleSupervisor($userId, $applicantId) {
+        $userId = (int)$userId;
+        if ($userId <= 0 || $userId === (int)$applicantId) {
+            return false;
+        }
+        $stmt = $this->conn->prepare("
+            SELECT 1 FROM users u
+            WHERE u.id = ? AND " . self::ELIGIBLE_SUPERVISOR_SQL . "
+            LIMIT 1
+        ");
+        $stmt->execute([$userId]);
+        return (bool)$stmt->fetchColumn();
+    }
+
+    /**
+     * Supervisors an applicant may choose from (same rule as isEligibleSupervisor).
+     */
+    public function getEligibleSupervisors($applicantId) {
+        $stmt = $this->conn->prepare("
+            SELECT u.id, u.username, u.email, u.qualifications
+            FROM users u
+            WHERE u.id <> ? AND " . self::ELIGIBLE_SUPERVISOR_SQL . "
+            ORDER BY u.username
+        ");
+        $stmt->execute([(int)$applicantId]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Throws a user-facing exception unless the supervisor (and any
+     * co-supervisors) in $data are eligible for the applicant.
+     */
+    private function assertEligibleSupervisors($data) {
+        if (!$this->isEligibleSupervisor($data['supervisor_id'] ?? 0, $data['user_id'])) {
+            throw new Exception("Please select a valid supervisor. Supervisors must be active lecturers or administrators, and you cannot supervise your own application.");
+        }
+        foreach (['co_supervisor1_id', 'co_supervisor2_id'] as $field) {
+            if (!empty($data[$field]) && !$this->isEligibleSupervisor($data[$field], $data['user_id'])) {
+                throw new Exception("Please select a valid co-supervisor. Co-supervisors must be active lecturers or administrators, and you cannot select yourself.");
+            }
+        }
+    }
+
     /**
      * Submit student ethical clearance application
      */
@@ -53,6 +122,11 @@ class EthicalClearance {
             if (empty($data[$field])) {
                 throw new Exception("Field '$field' is required.");
             }
+        }
+
+        $this->assertEligibleSupervisors($data);
+        if (!in_array($data['review_type'] ?? 'normal', self::REVIEW_TYPES, true)) {
+            throw new Exception("Invalid review type.");
         }
 
         try {
@@ -146,7 +220,7 @@ class EthicalClearance {
             );
 
             // Log review history
-            $this->logReviewAction($clearanceId, $data['user_id'], 'submitted', 'Application submitted');
+            $this->logReviewAction($clearanceId, $data['user_id'], 'submitted', 'Application submitted', null, 'submitted');
 
             $this->conn->commit();
 
@@ -156,8 +230,10 @@ class EthicalClearance {
                 'application_number' => $appNumber
             ];
 
-        } catch (PDOException $e) {
-            $this->conn->rollBack();
+        } catch (Throwable $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
             throw new Exception("Failed to submit clearance: " . $e->getMessage());
         }
     }
@@ -171,6 +247,9 @@ class EthicalClearance {
             if (empty($data[$field])) {
                 throw new Exception("Field '$field' is required.");
             }
+        }
+        if (!in_array($data['review_type'] ?? 'normal', self::REVIEW_TYPES, true)) {
+            throw new Exception("Invalid review type.");
         }
 
         try {
@@ -261,7 +340,7 @@ class EthicalClearance {
             $this->notifyEthicsCommittee($clearanceId, 'New ethical clearance application from lecturer.');
 
             // Log review history
-            $this->logReviewAction($clearanceId, $data['user_id'], 'submitted', 'Application submitted');
+            $this->logReviewAction($clearanceId, $data['user_id'], 'submitted', 'Application submitted', null, 'ethics_review');
 
             $this->conn->commit();
 
@@ -271,9 +350,156 @@ class EthicalClearance {
                 'application_number' => $appNumber
             ];
 
-        } catch (PDOException $e) {
-            $this->conn->rollBack();
+        } catch (Throwable $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
             throw new Exception("Failed to submit clearance: " . $e->getMessage());
+        }
+    }
+
+    /**
+     * Load an application the given user may revise and resubmit
+     * (their own, currently in 'revision_required'). Returns false otherwise.
+     */
+    public function getResubmittable($clearanceId, $userId) {
+        $stmt = $this->conn->prepare("
+            SELECT * FROM {$this->table}
+            WHERE id = ? AND user_id = ? AND status = 'revision_required'
+        ");
+        $stmt->execute([(int)$clearanceId, (int)$userId]);
+        return $stmt->fetch(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * Revise and resubmit an application in place. Students go back to
+     * their supervisor (status 'submitted', supervisor approval 'pending');
+     * lecturers go straight back to the ethics committee.
+     *
+     * $data uses the same keys as the submit methods; file columns are only
+     * updated when present in $data.
+     */
+    public function resubmitClearance($clearanceId, $data) {
+        $clearanceId = (int)$clearanceId;
+        $userId = (int)($data['user_id'] ?? 0);
+        foreach (['user_id', 'research_title', 'research_summary'] as $field) {
+            if (empty($data[$field])) {
+                throw new Exception("Field '$field' is required.");
+            }
+        }
+        if (!in_array($data['review_type'] ?? 'normal', self::REVIEW_TYPES, true)) {
+            throw new Exception("Invalid review type.");
+        }
+
+        try {
+            $this->conn->beginTransaction();
+
+            $lock = $this->conn->prepare("SELECT * FROM {$this->table} WHERE id = ? AND user_id = ? FOR UPDATE");
+            $lock->execute([$clearanceId, $userId]);
+            $current = $lock->fetch(PDO::FETCH_ASSOC);
+            if (!$current || $current['status'] !== 'revision_required') {
+                throw new Exception("This application cannot be resubmitted. Only your own applications that need revision can be resubmitted.");
+            }
+
+            $isStudent = ($current['user_type'] === 'student');
+
+            $columns = [
+                'research_title', 'research_summary', 'benefits_participants', 'risks_participants',
+                'benefits_community', 'has_financial_support', 'sponsor_name', 'budget_amount',
+                'budget_details', 'review_type',
+            ];
+            if ($isStudent) {
+                if (empty($data['supervisor_id'])) {
+                    throw new Exception("Field 'supervisor_id' is required.");
+                }
+                $this->assertEligibleSupervisors($data);
+                $columns = array_merge($columns, [
+                    'student_id', 'programme', 'student_email',
+                    'supervisor_id', 'supervisor_name', 'supervisor_qualifications', 'supervisor_email',
+                ]);
+                $newStatus = 'submitted';
+                $newSupervisorStatus = 'pending';
+            } else {
+                $columns = array_merge($columns, [
+                    'investigator_name', 'investigator_qualifications', 'investigator_address',
+                    'investigator_email', 'investigator_nationality',
+                ]);
+                $newStatus = 'ethics_review';
+                $newSupervisorStatus = 'not_required';
+            }
+
+            $set = [];
+            $params = [];
+            foreach ($columns as $col) {
+                $set[] = "{$col} = ?";
+                $params[] = ($col === 'has_financial_support')
+                    ? (int)($data[$col] ?? 0)
+                    : ($col === 'review_type' ? ($data[$col] ?? 'normal') : ($data[$col] ?? null));
+            }
+            if (!empty($data['proof_of_payment'])) {
+                $set[] = "proof_of_payment = ?";
+                $set[] = "proof_of_payment_filename = ?";
+                $set[] = "proof_of_payment_uploaded_at = NOW()";
+                $params[] = $data['proof_of_payment'];
+                $params[] = $data['proof_of_payment_filename'] ?? null;
+            }
+            if (!empty($data['research_attachment'])) {
+                $set[] = "research_attachment = ?";
+                $set[] = "research_attachment_filename = ?";
+                $set[] = "research_attachment_uploaded_at = NOW()";
+                $params[] = $data['research_attachment'];
+                $params[] = $data['research_attachment_filename'] ?? null;
+            }
+            $set[] = "status = ?";
+            $set[] = "supervisor_approval_status = ?";
+            $set[] = "supervisor_approval_date = NULL";
+            $set[] = "submission_date = NOW()";
+            $params[] = $newStatus;
+            $params[] = $newSupervisorStatus;
+            $params[] = $clearanceId;
+            $params[] = $userId;
+
+            $stmt = $this->conn->prepare("
+                UPDATE {$this->table}
+                SET " . implode(', ', $set) . "
+                WHERE id = ? AND user_id = ? AND status = 'revision_required'
+            ");
+            $stmt->execute($params);
+            if ($stmt->rowCount() === 0) {
+                throw new Exception("This application cannot be resubmitted. Only your own applications that need revision can be resubmitted.");
+            }
+
+            if ($isStudent) {
+                $this->createNotification(
+                    $clearanceId,
+                    $data['supervisor_id'],
+                    'supervisor_review_requested',
+                    'A revised ethical clearance application has been resubmitted for your review.'
+                );
+            } else {
+                $this->notifyEthicsCommittee($clearanceId, 'Revised ethical clearance application resubmitted by lecturer.');
+            }
+
+            $this->logReviewAction($clearanceId, $userId, 'resubmitted', 'Application revised and resubmitted', $current['status'], $newStatus);
+
+            $this->conn->commit();
+
+            return [
+                'success' => true,
+                'clearance_id' => $clearanceId,
+                'application_number' => $current['application_number'],
+                'old_proof_of_payment' => !empty($data['proof_of_payment']) ? $current['proof_of_payment'] : null,
+                'old_research_attachment' => !empty($data['research_attachment']) ? $current['research_attachment'] : null,
+            ];
+
+        } catch (Throwable $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+            if ($e instanceof PDOException) {
+                throw new Exception("Failed to resubmit clearance: " . $e->getMessage());
+            }
+            throw $e;
         }
     }
 
@@ -288,7 +514,20 @@ class EthicalClearance {
         try {
             $this->conn->beginTransaction();
 
-            $newStatus = ($action === 'approved') ? 'ethics_review' : 'submitted';
+            $lock = $this->conn->prepare("SELECT user_id, status FROM {$this->table} WHERE id = ? FOR UPDATE");
+            $lock->execute([$clearanceId]);
+            $current = $lock->fetch(PDO::FETCH_ASSOC);
+            if (!$current) {
+                throw new Exception("Clearance application not found.");
+            }
+            if ((int)$current['user_id'] === (int)$supervisorId) {
+                throw new Exception("You cannot review your own application.");
+            }
+            $previousStatus = $current['status'];
+
+            // Supervisor "rejection" means "revise and resubmit": move the
+            // application to revision_required so the student can act on it.
+            $newStatus = ($action === 'approved') ? 'ethics_review' : 'revision_required';
 
             $stmt = $this->conn->prepare("
                 UPDATE {$this->table}
@@ -296,7 +535,8 @@ class EthicalClearance {
                     supervisor_approval_date = NOW(),
                     supervisor_comments = ?,
                     status = ?
-                WHERE id = ? AND supervisor_id = ?
+                WHERE id = ? AND supervisor_id = ? AND user_id <> ?
+                  AND supervisor_approval_status = 'pending' AND status = 'submitted'
             ");
 
             $stmt->execute([
@@ -304,11 +544,12 @@ class EthicalClearance {
                 $comments,
                 $newStatus,
                 $clearanceId,
+                $supervisorId,
                 $supervisorId
             ]);
 
             if ($stmt->rowCount() === 0) {
-                throw new Exception("Clearance not found or you are not the assigned supervisor.");
+                throw new Exception("This application is no longer awaiting your review.");
             }
 
             // Get clearance details
@@ -336,12 +577,24 @@ class EthicalClearance {
                 $clearanceId,
                 $supervisorId,
                 'supervisor_' . $action,
-                $comments
+                $comments,
+                $previousStatus,
+                $newStatus
             );
 
             $this->conn->commit();
+        } catch (Throwable $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+            if ($e instanceof PDOException) {
+                throw new Exception("Supervisor review failed: " . $e->getMessage());
+            }
+            throw $e;
+        }
 
-            // ===== EMAIL NOTIFICATIONS (after commit) =====
+        // ===== EMAIL NOTIFICATIONS (after commit; never fail the review) =====
+        try {
             $studentEmail = $clearance['student_email'] ?? null;
             $studentName  = $clearance['applicant_name'] ?? 'Student';
             if (empty($studentEmail)) {
@@ -366,13 +619,11 @@ class EthicalClearance {
                     sendEthicsReviewRequest($admins, $studentName, $appNum, $title, true);
                 }
             }
-
-            return true;
-
-        } catch (PDOException $e) {
-            $this->conn->rollBack();
-            throw new Exception("Supervisor review failed: " . $e->getMessage());
+        } catch (Throwable $e) {
+            error_log("Supervisor review email failed: " . $e->getMessage());
         }
+
+        return true;
     }
 
     /**
@@ -382,9 +633,24 @@ class EthicalClearance {
         if (!in_array($action, ['approved', 'rejected', 'revision_required'])) {
             throw new Exception("Invalid action.");
         }
+        $expiryYears = (int)$expiryYears;
+        if (!in_array($expiryYears, self::EXPIRY_YEARS, true)) {
+            throw new Exception("Invalid approval period.");
+        }
 
         try {
             $this->conn->beginTransaction();
+
+            $lock = $this->conn->prepare("SELECT user_id, status FROM {$this->table} WHERE id = ? FOR UPDATE");
+            $lock->execute([$clearanceId]);
+            $current = $lock->fetch(PDO::FETCH_ASSOC);
+            if (!$current) {
+                throw new Exception("Clearance application not found.");
+            }
+            if ((int)$current['user_id'] === (int)$reviewerId) {
+                throw new Exception("You cannot review your own application.");
+            }
+            $previousStatus = $current['status'];
 
             $approvalDate = ($action === 'approved') ? date('Y-m-d H:i:s') : null;
             $expiryDate = ($action === 'approved') ? date('Y-m-d', strtotime("+{$expiryYears} years")) : null;
@@ -398,7 +664,9 @@ class EthicalClearance {
                     approval_date = ?,
                     expiry_date = ?,
                     rejection_reason = ?
-                WHERE id = ?
+                WHERE id = ? AND user_id <> ?
+                  AND status = 'ethics_review'
+                  AND supervisor_approval_status IN ('approved', 'not_required')
             ");
 
             $stmt->execute([
@@ -408,8 +676,13 @@ class EthicalClearance {
                 $approvalDate,
                 $expiryDate,
                 ($action === 'rejected' ? $comments : null),
-                $clearanceId
+                $clearanceId,
+                $reviewerId
             ]);
+
+            if ($stmt->rowCount() === 0) {
+                throw new Exception("This application is no longer awaiting ethics committee review.");
+            }
 
             // Get clearance details
             $clearance = $this->getClearanceById($clearanceId);
@@ -428,17 +701,29 @@ class EthicalClearance {
                 $messages[$action]
             );
 
-            // Log action
+            // Log action (history enum uses 'revision_requested', not 'ethics_revision_required')
             $this->logReviewAction(
                 $clearanceId,
                 $reviewerId,
-                'ethics_' . $action,
-                $comments
+                $action === 'revision_required' ? 'revision_requested' : 'ethics_' . $action,
+                $comments,
+                $previousStatus,
+                $action
             );
 
             $this->conn->commit();
+        } catch (Throwable $e) {
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
+            if ($e instanceof PDOException) {
+                throw new Exception("Ethics review failed: " . $e->getMessage());
+            }
+            throw $e;
+        }
 
-            // ===== EMAIL NOTIFICATIONS (after commit) =====
+        // ===== EMAIL NOTIFICATIONS (after commit; never fail the review) =====
+        try {
             $applicantEmail = $clearance['student_email'] ?? $clearance['investigator_email'] ?? null;
             $applicantName  = $clearance['applicant_name'] ?? $clearance['investigator_name'] ?? 'Applicant';
             if (empty($applicantEmail)) {
@@ -458,13 +743,11 @@ class EthicalClearance {
                     sendClearanceRejectionNotification($applicantEmail, $applicantName, $appNum, $title, $comments);
                 }
             }
-
-            return true;
-
-        } catch (PDOException $e) {
-            $this->conn->rollBack();
-            throw new Exception("Ethics review failed: " . $e->getMessage());
+        } catch (Throwable $e) {
+            error_log("Ethics review email failed: " . $e->getMessage());
         }
+
+        return true;
     }
 
     /**
@@ -502,6 +785,7 @@ class EthicalClearance {
                 JOIN users u ON ec.user_id = u.id
                 WHERE ec.supervisor_id = ?
                 AND ec.supervisor_approval_status = 'pending'
+                AND ec.status = 'submitted'
                 ORDER BY ec.submission_date DESC
             ");
             $stmt->execute([$supervisorId]);
@@ -514,8 +798,10 @@ class EthicalClearance {
     /**
      * Get all clearances for ethics committee
      */
-    public function getAllForReview() {
+    public function getAllForReview($excludeUserId = null) {
         try {
+            // revision_required items are with the applicant, not the committee.
+            // $excludeUserId hides the reviewer's own applications.
             $stmt = $this->conn->prepare("
                 SELECT ec.*,
                     u.username as applicant_name,
@@ -524,10 +810,12 @@ class EthicalClearance {
                 FROM {$this->table} ec
                 LEFT JOIN users u ON ec.user_id = u.id
                 LEFT JOIN users s ON ec.supervisor_id = s.id
-                WHERE ec.status IN ('ethics_review', 'revision_required')
+                WHERE ec.status = 'ethics_review'
+                  AND ec.supervisor_approval_status IN ('approved', 'not_required')
+                  AND ec.user_id <> ?
                 ORDER BY ec.submission_date ASC
             ");
-            $stmt->execute();
+            $stmt->execute([(int)($excludeUserId ?? 0)]);
             return $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
             throw new Exception("Error fetching clearances: " . $e->getMessage());
@@ -598,10 +886,8 @@ class EthicalClearance {
     /**
      * Log review action
      */
-    private function logReviewAction($clearanceId, $reviewerId, $action, $comments) {
+    private function logReviewAction($clearanceId, $reviewerId, $action, $comments, $previousStatus, $newStatus) {
         try {
-            $clearance = $this->getClearanceById($clearanceId);
-
             $stmt = $this->conn->prepare("
                 INSERT INTO clearance_review_history
                 (clearance_id, reviewer_id, action, comments, previous_status, new_status)
@@ -613,8 +899,8 @@ class EthicalClearance {
                 $reviewerId,
                 $action,
                 $comments,
-                $clearance['status'] ?? null,
-                $action
+                $previousStatus,
+                $newStatus
             ]);
         } catch (PDOException $e) {
             error_log("Failed to log review action: " . $e->getMessage());
@@ -631,13 +917,14 @@ class EthicalClearance {
             // above, which only promotes an application to 'ethics_review'
             // once the supervisor signs off). getAllForReview() — the actual
             // queue rendered on ethics_review.php right below this stat card —
-            // pulls status IN ('ethics_review', 'revision_required'). So the
-            // "Pending Review" number never matched the count of cards
+            // pulls status = 'ethics_review' ('revision_required' items are
+            // back with the applicant, not pending the committee). So the
+            // "Pending Review" number must match the count of cards
             // actually shown on the page. Aligned the two.
             $stmt = $this->conn->prepare("
                 SELECT
                     COUNT(*) as total,
-                    SUM(CASE WHEN status IN ('ethics_review', 'revision_required') THEN 1 ELSE 0 END) as pending,
+                    SUM(CASE WHEN status = 'ethics_review' AND supervisor_approval_status IN ('approved', 'not_required') THEN 1 ELSE 0 END) as pending,
                     SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) as approved,
                     SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) as rejected,
                     SUM(CASE WHEN user_type = 'student' THEN 1 ELSE 0 END) as student_apps,
