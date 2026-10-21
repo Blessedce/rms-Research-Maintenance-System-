@@ -1,0 +1,88 @@
+name: CI
+
+# Runs on every push and pull request. The live server only deploys what is on
+# `main`, so protect `main` (Settings -> Branches) and require this check.
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: journal_platform
+          MYSQL_USER: rms
+          MYSQL_PASSWORD: rmspass
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: pdo_mysql, mbstring, curl
+          coverage: none
+
+      - name: PHP syntax check
+        run: |
+          set -e
+          find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l > /dev/null
+          echo "All PHP files parse."
+
+      - name: Deploy script syntax check
+        run: bash -n deploy/rms-deploy && bash -n deploy/install.sh
+
+      - name: No secrets or personal data committed
+        run: |
+          set -e
+          ! git ls-files | grep -E '(^|/)\.env$|rms-private|journal_platform.*\.sql$|\.sql\.gz$'
+          ! git grep -nE '\$2y\$1[0-9]\$[./A-Za-z0-9]{53}' -- ':!database/migrations/20261021_001_suspend_default_admin.sql'
+          echo "OK"
+
+      - name: Load schema and apply every migration (MySQL 8)
+        run: |
+          set -e
+          M="mysql -h127.0.0.1 -urms -prmspass journal_platform"
+          $M < database/schema.sql
+          for f in database/migrations/*.sql; do
+            echo "Applying $f"; $M < "$f"
+          done
+          # Applying them a second time must not be needed, but must not corrupt
+          # anything either: the deploy only runs each file once.
+          echo "Schema + migrations OK"
+
+      - name: Smoke test pages
+        run: |
+          set -e
+          mkdir -p /tmp/rmsdata/uploads
+          cat > .env <<ENV
+          APP_DEBUG=false
+          DB_HOST=127.0.0.1
+          DB_PORT=3306
+          DB_NAME=journal_platform
+          DB_USER=rms
+          DB_PASS=rmspass
+          SMTP_HOST=127.0.0.1
+          SMTP_PORT=2525
+          SMTP_USERNAME=ci@example.com
+          SMTP_PASSWORD=x
+          APP_URL=http://127.0.0.1:8099
+          RMS_DATA_DIR=/tmp/rmsdata
+          ENV
+          sed -i 's/^ *//' .env
+          php -S 127.0.0.1:8099 -t . > /tmp/php.log 2>&1 &
+          sleep 2
+          curl -fsS http://127.0.0.1:8099/health.php | tee /dev/stderr | grep -q '^OK'
+          for p in login.php signup.php; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8099/$p)
+            echo "$p -> $code"; [ "$code" = "200" ]
+          done
+          if grep -E 'PHP (Fatal|Parse|Warning)' /tmp/php.log; then exit 1; fi

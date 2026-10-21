@@ -1,0 +1,27 @@
+# /etc/rms/deploy.conf — settings for /usr/local/bin/rms-deploy
+# (shell syntax; install.sh writes this for you)
+
+# GitHub repository (read-only deploy key at GIT_SSH_KEY).
+# If outbound port 22 is blocked on campus, use port 443:
+#   REPO_URL="ssh://git@ssh.github.com:443/OWNER/REPO.git"
+REPO_URL="git@github.com:OWNER/REPO.git"
+BRANCH="main"
+GIT_SSH_KEY="/root/.ssh/rms_deploy_key"
+
+# Layout
+RMS_BASE="/var/www/rms"          # repo/, releases/, shared/, state/, current -> releases/<id>
+ENV_FILE="/etc/rms/.env"         # the app's secrets (DB, SMTP, RMS_DATA_DIR, APP_URL)
+WEB_USER="www-data"
+SHARED_LINKS="uploads img"       # folders kept across deploys (in RMS_BASE/shared)
+
+# Health check after each switch; rolls back if this doesn't answer "OK"
+HEALTH_URL="http://127.0.0.1/health.php"
+HEALTH_HOST=""                   # set if Apache only serves the site for a named host
+
+# Services reloaded after a switch (only the ones that are running)
+RELOAD_SERVICES="php8.3-fpm apache2 nginx"
+
+KEEP_RELEASES=5                  # old releases kept for instant rollback
+BACKUP_DIR="/var/backups/rms"    # database backup before every migration
+KEEP_BACKUPS=14
+LOG_FILE="/var/log/rms-deploy.log"

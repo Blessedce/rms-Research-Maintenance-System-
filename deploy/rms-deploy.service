@@ -1,0 +1,11 @@
+[Unit]
+Description=Deploy new RMS commits from GitHub
+Wants=network-online.target
+After=network-online.target mysql.service mariadb.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/rms-deploy
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=15min

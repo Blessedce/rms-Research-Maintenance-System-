@@ -1,0 +1,390 @@
+#!/usr/bin/env bash
+#
+# rms-deploy — pull-based, zero-downtime deploys for the ZCAS University RMS.
+#
+# Runs on the live server (as root, from the rms-deploy.timer every 2 minutes).
+# When the branch on GitHub has a new commit it:
+#   1. exports that commit into a fresh release folder (no .git in the web root)
+#   2. syntax-checks every PHP file
+#   3. links shared data (uploads, img) and fixes permissions
+#   4. backs up the database and applies new database/migrations/*.sql
+#   5. runs the health check against the new release BEFORE it goes live
+#   6. switches /var/www/rms/current to it in one atomic step, reloads PHP
+#   7. re-checks over HTTP; if that fails, switches straight back
+#   8. keeps the last few releases for instant rollback
+#
+# Commands:
+#   rms-deploy               deploy if there is a new commit (what the timer runs)
+#   rms-deploy --force       deploy the latest commit even if it failed before / is current
+#   rms-deploy status        show live release, latest commit, pause state, pending migrations
+#   rms-deploy rollback [ID] switch back to the previous (or given) release and PAUSE auto-deploys
+#   rms-deploy pause         stop auto-deploys (e.g. during exams)
+#   rms-deploy resume        allow auto-deploys again
+#   rms-deploy releases      list kept releases
+#
+# Configuration: /etc/rms/deploy.conf (see deploy/deploy.conf.example).
+
+set -Eeuo pipefail
+umask 022
+
+CONFIG_FILE="${RMS_DEPLOY_CONFIG:-/etc/rms/deploy.conf}"
+# shellcheck disable=SC1090
+[[ -r "$CONFIG_FILE" ]] && source "$CONFIG_FILE"
+
+RMS_BASE="${RMS_BASE:-/var/www/rms}"
+BRANCH="${BRANCH:-main}"
+REPO_URL="${REPO_URL:-}"
+GIT_SSH_KEY="${GIT_SSH_KEY:-/root/.ssh/rms_deploy_key}"
+KEEP_RELEASES="${KEEP_RELEASES:-5}"
+WEB_USER="${WEB_USER:-www-data}"
+ENV_FILE="${ENV_FILE:-/etc/rms/.env}"
+HEALTH_URL="${HEALTH_URL:-http://127.0.0.1/health.php}"
+HEALTH_HOST="${HEALTH_HOST:-}"
+RELOAD_SERVICES="${RELOAD_SERVICES:-php8.3-fpm apache2 nginx}"
+BACKUP_DIR="${BACKUP_DIR:-/var/backups/rms}"
+KEEP_BACKUPS="${KEEP_BACKUPS:-14}"
+SHARED_LINKS="${SHARED_LINKS:-uploads img}"
+LOG_FILE="${LOG_FILE:-/var/log/rms-deploy.log}"
+SKIP_HTTP_CHECK="${SKIP_HTTP_CHECK:-0}"
+
+REPO_DIR="$RMS_BASE/repo"
+RELEASES_DIR="$RMS_BASE/releases"
+SHARED_DIR="$RMS_BASE/shared"
+STATE_DIR="$RMS_BASE/state"
+CURRENT_LINK="$RMS_BASE/current"
+LOCK_FILE="$STATE_DIR/deploy.lock"
+
+IS_ROOT=0; [[ $EUID -eq 0 ]] && IS_ROOT=1
+
+# ---------------------------------------------------------------- helpers ---
+
+log() {
+    local line
+    line="$(date '+%Y-%m-%d %H:%M:%S') [rms-deploy] $*"
+    echo "$line"
+    { echo "$line" >> "$LOG_FILE"; } 2>/dev/null || true
+}
+die() { log "ERROR: $*"; exit 1; }
+
+git_cmd() {
+    if [[ -r "$GIT_SSH_KEY" ]]; then
+        GIT_SSH_COMMAND="ssh -i $GIT_SSH_KEY -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" git -C "$REPO_DIR" "$@"
+    else
+        git -C "$REPO_DIR" "$@"
+    fi
+}
+
+as_web_user() {
+    if [[ $IS_ROOT -eq 1 ]] && id "$WEB_USER" >/dev/null 2>&1; then
+        runuser -u "$WEB_USER" -- "$@"
+    else
+        "$@"
+    fi
+}
+
+# Read KEY from the app's .env (same format env.php understands).
+env_value() {
+    local key="$1" line value
+    [[ -r "$ENV_FILE" ]] || return 0
+    line="$(grep -E "^[[:space:]]*${key}[[:space:]]*=" "$ENV_FILE" | tail -n 1 || true)"
+    value="${line#*=}"
+    value="$(echo "$value" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+    if [[ ${#value} -ge 2 ]]; then
+        case "$value" in
+            \"*\") value="${value:1:${#value}-2}" ;;
+            \'*\') value="${value:1:${#value}-2}" ;;
+        esac
+    fi
+    printf '%s' "$value"
+}
+
+MYSQL_CNF=""
+mysql_setup() {
+    [[ -n "$MYSQL_CNF" ]] && return 0
+    MYSQL_CNF="$(mktemp)"
+    chmod 600 "$MYSQL_CNF"
+    {
+        echo "[client]"
+        echo "host=$(env_value DB_HOST)"
+        echo "port=$(env_value DB_PORT)"
+        echo "user=$(env_value DB_USER)"
+        echo "password=\"$(env_value DB_PASS | sed 's/"/\\"/g')\""
+        echo "default-character-set=utf8mb4"
+    } > "$MYSQL_CNF"
+    DB_NAME="$(env_value DB_NAME)"
+    [[ -n "$DB_NAME" ]] || die "DB_NAME not found in $ENV_FILE"
+}
+cleanup() { [[ -n "$MYSQL_CNF" ]] && rm -f "$MYSQL_CNF"; }
+trap cleanup EXIT
+
+db() { mysql --defaults-extra-file="$MYSQL_CNF" --batch --skip-column-names "$DB_NAME" "$@"; }
+
+current_release() {
+    [[ -L "$CURRENT_LINK" ]] && basename "$(readlink -f "$CURRENT_LINK")" || true
+}
+release_revision() {
+    local r="$1"
+    [[ -f "$RELEASES_DIR/$r/REVISION" ]] && awk '{print $1}' "$RELEASES_DIR/$r/REVISION" || true
+}
+
+switch_to() {
+    local release_dir="$1"
+    ln -sfn "$release_dir" "$CURRENT_LINK.new"
+    mv -T "$CURRENT_LINK.new" "$CURRENT_LINK"
+    reload_services
+}
+
+reload_services() {
+    command -v systemctl >/dev/null 2>&1 || return 0
+    local svc
+    for svc in $RELOAD_SERVICES; do
+        if systemctl is-active --quiet "$svc" 2>/dev/null; then
+            systemctl reload "$svc" 2>/dev/null || systemctl restart "$svc" || log "WARNING: could not reload $svc"
+        fi
+    done
+    sleep 1
+}
+
+http_health() {
+    [[ "$SKIP_HTTP_CHECK" == "1" ]] && return 0
+    local args=(-fsS -m 10) i
+    [[ -n "$HEALTH_HOST" ]] && args+=(-H "Host: $HEALTH_HOST")
+    for i in 1 2 3; do
+        if curl "${args[@]}" "$HEALTH_URL" 2>/dev/null | grep -q '^OK'; then
+            return 0
+        fi
+        sleep 2
+    done
+    return 1
+}
+
+pending_migrations() {
+    local release_dir="$1" f name
+    local applied
+    applied="$(db -e "SELECT version FROM schema_migrations" 2>/dev/null || true)"
+    for f in "$release_dir"/database/migrations/*.sql; do
+        [[ -e "$f" ]] || continue
+        name="$(basename "$f")"
+        grep -qxF "$name" <<<"$applied" || echo "$name"
+    done | sort
+}
+
+run_migrations() {
+    local release_dir="$1" pending name backup
+    mysql_setup
+    db -e "CREATE TABLE IF NOT EXISTS schema_migrations (
+             version varchar(255) NOT NULL PRIMARY KEY,
+             applied_at timestamp NULL DEFAULT CURRENT_TIMESTAMP
+           ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+
+    pending="$(pending_migrations "$release_dir")"
+    if [[ -z "$pending" ]]; then
+        log "No database migrations to apply."
+        return 0
+    fi
+
+    mkdir -p "$BACKUP_DIR"; chmod 700 "$BACKUP_DIR"
+    backup="$BACKUP_DIR/${DB_NAME}-$(date +%Y%m%d-%H%M%S)-before-$(basename "$release_dir").sql.gz"
+    log "Backing up database to $backup"
+    mysqldump --defaults-extra-file="$MYSQL_CNF" --single-transaction --routines --triggers \
+        --no-tablespaces "$DB_NAME" | gzip > "$backup" || { log "Database backup failed; not applying migrations"; return 1; }
+    chmod 600 "$backup"
+    ls -1t "$BACKUP_DIR"/*.sql.gz 2>/dev/null | tail -n +"$((KEEP_BACKUPS + 1))" | xargs -r rm -f
+
+    while IFS= read -r name; do
+        [[ -n "$name" ]] || continue
+        log "Applying migration $name"
+        if ! db < "$release_dir/database/migrations/$name"; then
+            log "Migration $name failed. Database backup: $backup"
+            return 1
+        fi
+        db -e "INSERT INTO schema_migrations (version) VALUES ('${name//\'/}')"
+    done <<<"$pending"
+}
+
+prepare_release() {
+    local sha="$1" release_dir="$2" link f bad=0
+
+    mkdir -p "$release_dir"
+    git_cmd archive --format=tar "$sha" | tar -x -C "$release_dir"
+    echo "$sha $(git_cmd log -1 --format='%cI %an: %s' "$sha")" > "$release_dir/REVISION"
+
+    # Never ship secrets or dev helpers in the web root.
+    rm -f "$release_dir/.env"
+
+    log "Syntax-checking PHP files"
+    while IFS= read -r -d '' f; do
+        if ! php -l "$f" >/dev/null 2>&1; then
+            log "PHP syntax error in ${f#"$release_dir"/}: $(php -l "$f" 2>&1 | head -n 2 | tr '\n' ' ')"
+            bad=1
+        fi
+    done < <(find "$release_dir" -name '*.php' -not -path '*/vendor/*' -print0)
+    [[ $bad -eq 0 ]] || return 1
+
+    for f in db.php auth.php env.php paths.php index.php login.php health.php vendor/autoload.php; do
+        [[ -f "$release_dir/$f" ]] || { log "Release is missing required file $f"; return 1; }
+    done
+
+    # Shared, persistent data lives outside the release and is linked in.
+    for link in $SHARED_LINKS; do
+        mkdir -p "$SHARED_DIR/$link"
+        rm -rf "${release_dir:?}/$link"
+        ln -s "$SHARED_DIR/$link" "$release_dir/$link"
+    done
+
+    if [[ $IS_ROOT -eq 1 ]]; then
+        chown -R root:root "$release_dir"
+        find "$release_dir" -type d -exec chmod 755 {} +
+        find "$release_dir" -type f -exec chmod 644 {} +
+        chmod 755 "$release_dir/deploy/rms-deploy" 2>/dev/null || true
+        if id "$WEB_USER" >/dev/null 2>&1; then
+            chown -R "$WEB_USER:$WEB_USER" "$SHARED_DIR/uploads"
+        fi
+    fi
+}
+
+cli_health() {
+    local release_dir="$1" out
+    out="$(cd "$release_dir" && as_web_user env REMOTE_ADDR=127.0.0.1 RMS_ENV_FILE="$ENV_FILE" php -d display_errors=0 health.php 2>&1 || true)"
+    if [[ "$out" != OK* ]]; then
+        log "Pre-switch health check failed: $out"
+        return 1
+    fi
+}
+
+# Keep the installed copy of this script in step with the repo, but only
+# with a version that at least parses.
+self_update() {
+    local new="$1/deploy/rms-deploy" installed="/usr/local/bin/rms-deploy"
+    [[ $IS_ROOT -eq 1 && -f "$new" && -f "$installed" ]] || return 0
+    cmp -s "$new" "$installed" && return 0
+    if bash -n "$new"; then
+        install -m 755 "$new" "$installed.new" && mv -f "$installed.new" "$installed"
+        log "Updated $installed from the release"
+    else
+        log "WARNING: deploy/rms-deploy in this release has a syntax error; kept the installed copy"
+    fi
+}
+
+prune_releases() {
+    local live keep=0 r
+    live="$(current_release)"
+    while IFS= read -r r; do
+        [[ -n "$r" ]] || continue
+        keep=$((keep + 1))
+        if [[ $keep -gt $KEEP_RELEASES && "$r" != "$live" ]]; then
+            rm -rf "${RELEASES_DIR:?}/$r"
+        fi
+    done < <(ls -1t "$RELEASES_DIR" 2>/dev/null)
+}
+
+# --------------------------------------------------------------- commands ---
+
+cmd_deploy() {
+    local force="${1:-0}" target live live_sha release_id release_dir previous
+
+    [[ -d "$REPO_DIR/.git" || -f "$REPO_DIR/HEAD" ]] || die "No repository at $REPO_DIR — run deploy/install.sh first"
+    mkdir -p "$RELEASES_DIR" "$SHARED_DIR" "$STATE_DIR"
+
+    if [[ -f "$STATE_DIR/paused" && "$force" != "1" ]]; then
+        exit 0
+    fi
+
+    git_cmd fetch --quiet --prune origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" \
+        || die "git fetch failed (network or deploy key?)"
+    target="$(git_cmd rev-parse "refs/remotes/origin/$BRANCH")"
+
+    live="$(current_release)"
+    live_sha="$( [[ -n "$live" ]] && release_revision "$live" || true )"
+
+    if [[ "$target" == "$live_sha" && "$force" != "1" ]]; then
+        exit 0   # nothing new — stay quiet so the timer doesn't spam the log
+    fi
+    if [[ -f "$STATE_DIR/failed_sha" && "$(cat "$STATE_DIR/failed_sha")" == "$target" && "$force" != "1" ]]; then
+        exit 0   # this commit already failed; wait for a new one (or --force)
+    fi
+
+    release_id="$(date +%Y%m%d-%H%M%S)-${target:0:7}"
+    release_dir="$RELEASES_DIR/$release_id"
+    log "Deploying $BRANCH @ ${target:0:7} ($(git_cmd log -1 --format='%an: %s' "$target")) -> $release_id"
+
+    fail() {
+        echo "$target" > "$STATE_DIR/failed_sha"
+        log "DEPLOY FAILED for ${target:0:7}: $*. Live site unchanged (still ${live:-none})."
+        rm -rf "$release_dir"
+        exit 1
+    }
+
+    prepare_release "$target" "$release_dir" || fail "release checks failed"
+    run_migrations "$release_dir" || fail "database migration failed"
+    cli_health "$release_dir" || fail "health check failed before switching"
+
+    previous="$live"
+    switch_to "$release_dir"
+    [[ -n "$previous" ]] && echo "$previous" > "$STATE_DIR/previous_release"
+
+    if ! http_health; then
+        log "HTTP health check failed after switch — rolling back to ${previous:-nothing}"
+        if [[ -n "$previous" && -d "$RELEASES_DIR/$previous" ]]; then
+            switch_to "$RELEASES_DIR/$previous"
+        fi
+        echo "$target" > "$STATE_DIR/failed_sha"
+        log "DEPLOY FAILED for ${target:0:7}: site did not answer OK. Rolled back. (Database migrations, if any, were NOT reverted.)"
+        exit 1
+    fi
+
+    rm -f "$STATE_DIR/failed_sha"
+    self_update "$release_dir"
+    prune_releases
+    log "LIVE: $release_id ($(head -c 7 "$release_dir/REVISION"))"
+}
+
+cmd_rollback() {
+    local to="${1:-}" live
+    live="$(current_release)"
+    if [[ -z "$to" ]]; then
+        to="$(ls -1t "$RELEASES_DIR" | grep -vxF "$live" | head -n 1 || true)"
+    fi
+    [[ -n "$to" && -d "$RELEASES_DIR/$to" ]] || die "No release to roll back to (have: $(ls -1 "$RELEASES_DIR" | tr '\n' ' '))"
+    switch_to "$RELEASES_DIR/$to"
+    touch "$STATE_DIR/paused"
+    log "ROLLED BACK from $live to $to. Auto-deploys are PAUSED — fix the problem on GitHub, then run: rms-deploy resume"
+}
+
+cmd_status() {
+    local live target
+    live="$(current_release)"
+    echo "Live release : ${live:-none}"
+    [[ -n "$live" ]] && echo "Live commit  : $(cat "$RELEASES_DIR/$live/REVISION" 2>/dev/null)"
+    if git_cmd fetch --quiet origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" 2>/dev/null; then
+        target="$(git_cmd rev-parse "refs/remotes/origin/$BRANCH")"
+        echo "GitHub $BRANCH : ${target:0:7} $(git_cmd log -1 --format='%cI %an: %s' "$target")"
+    else
+        echo "GitHub $BRANCH : (could not fetch)"
+    fi
+    [[ -f "$STATE_DIR/paused" ]] && echo "Auto-deploy  : PAUSED (rms-deploy resume)" || echo "Auto-deploy  : on"
+    [[ -f "$STATE_DIR/failed_sha" ]] && echo "Last failure : $(head -c 7 "$STATE_DIR/failed_sha") (see $LOG_FILE)"
+    if [[ -n "$live" ]] && command -v mysql >/dev/null 2>&1 && [[ -r "$ENV_FILE" ]]; then
+        mysql_setup
+        echo "Migrations   : $(pending_migrations "$RELEASES_DIR/$live" | wc -l) pending for live release"
+    fi
+}
+
+mkdir -p "$STATE_DIR" 2>/dev/null || true
+
+case "${1:-deploy}" in
+    deploy)      exec 9>"$LOCK_FILE"; flock -n 9 || exit 0
+                 if [[ "${2:-}" == "--force" ]]; then cmd_deploy 1; else cmd_deploy 0; fi ;;
+    --force)     exec 9>"$LOCK_FILE"; flock 9; cmd_deploy 1 ;;
+    rollback)    exec 9>"$LOCK_FILE"; flock 9; cmd_rollback "${2:-}" ;;
+    status)      cmd_status ;;
+    pause)       touch "$STATE_DIR/paused"; log "Auto-deploys paused" ;;
+    resume)      rm -f "$STATE_DIR/paused" "$STATE_DIR/failed_sha"; log "Auto-deploys resumed" ;;
+    releases)    live_r="$(current_release)"
+                 ls -1t "$RELEASES_DIR" | while read -r r; do
+                     if [[ "$r" == "$live_r" ]]; then m="*"; else m=" "; fi
+                     echo "$m $r  $(cut -c1-90 "$RELEASES_DIR/$r/REVISION" 2>/dev/null)"
+                 done ;;
+    -h|--help|help) sed -n '2,30p' "$0" ;;
+    *)           die "Unknown command: $1 (try: rms-deploy help)" ;;
+esac
