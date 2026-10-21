@@ -11,29 +11,71 @@ $isAdmin = in_array('admin', $_SESSION['roles'] ?? []);
 $userId = $_SESSION['user_id'];
 
 // Get search parameters
-$searchQuery = $_GET['q'] ?? '';
-$searchType = $_GET['type'] ?? 'all';
-$searchSchool = $_GET['school'] ?? '';
-$dateFrom = $_GET['date_from'] ?? '';
-$dateTo = $_GET['date_to'] ?? '';
+$searchQuery = is_string($_GET['q'] ?? null) ? trim($_GET['q']) : '';
+$searchType = is_string($_GET['type'] ?? null) ? $_GET['type'] : 'all';
+$searchSchool = (is_string($_GET['school'] ?? null) && ctype_digit($_GET['school'])) ? $_GET['school'] : '';
+$dateFrom = is_string($_GET['date_from'] ?? null) ? $_GET['date_from'] : '';
+$dateTo = is_string($_GET['date_to'] ?? null) ? $_GET['date_to'] : '';
+
+// Only accept real Y-m-d dates; anything else is ignored
+$isValidDate = function ($d) {
+    $dt = DateTime::createFromFormat('!Y-m-d', $d);
+    return $dt !== false && $dt->format('Y-m-d') === $d;
+};
+if ($dateFrom !== '' && !$isValidDate($dateFrom)) $dateFrom = '';
+if ($dateTo !== '' && !$isValidDate($dateTo)) $dateTo = '';
+
+// The school filter only exists on articles, so with "All Types" restrict to articles
+$effectiveType = ($searchSchool !== '' && $searchType === 'all') ? 'articles' : $searchType;
 
 $results = [];
 $totalResults = 0;
+$error = '';
+
+// Escape LIKE wildcards in user input; MySQL's default LIKE escape character is backslash
+$likeValue = '%' . addcslashes($searchQuery, '\\%_') . '%';
+
+// Builds " AND (col1 LIKE :q1 OR col2 LIKE :q2 ...)" - native prepares need distinct placeholders
+function buildLikeClause(array $columns) {
+    $parts = [];
+    foreach ($columns as $i => $col) {
+        $parts[] = "$col LIKE :q" . ($i + 1);
+    }
+    return " AND (" . implode(" OR ", $parts) . ")";
+}
+
+function bindLikeValues($stmt, $count, $value) {
+    for ($i = 1; $i <= $count; $i++) {
+        $stmt->bindValue(":q$i", $value, PDO::PARAM_STR);
+    }
+}
+
+// Map result types to their edit pages
+$editPages = [
+    'article'    => 'edit_article.php',
+    'conference' => 'edit_conference.php',
+    'book'       => 'edit_book.php',
+    'chapter'    => 'edit_bookchapter.php',
+    'project'    => 'edit_researchproject.php',
+    'grant'      => 'edit_grant.php',
+    'patent'     => 'edit_patent.php',
+];
 
 if (!empty($searchQuery) || !empty($searchSchool) || !empty($dateFrom) || !empty($dateTo)) {
     try {
         // Build WHERE clause based on permissions
         $userFilter = $isAdmin ? "" : "AND user_id = :user_id";
-        
+
         // Search Articles
-        if ($searchType === 'all' || $searchType === 'articles') {
+        if ($effectiveType === 'all' || $effectiveType === 'articles') {
+            $likeCols = ['article', 'journal', 'ISSN_number'];
             $sql = "SELECT 'article' as type, id, article as title, journal as subtitle, 
                     publication_date as date, user_id, school_id, created_at
                     FROM articles 
                     WHERE 1=1 $userFilter";
             
             if (!empty($searchQuery)) {
-                $sql .= " AND (article LIKE :query OR journal LIKE :query OR ISSN_number LIKE :query)";
+                $sql .= buildLikeClause($likeCols);
             }
             if (!empty($searchSchool)) {
                 $sql .= " AND school_id = :school_id";
@@ -46,7 +88,7 @@ if (!empty($searchQuery) || !empty($searchSchool) || !empty($dateFrom) || !empty
             }
             
             $stmt = $conn->prepare($sql);
-            if (!empty($searchQuery)) $stmt->bindValue(':query', "%$searchQuery%", PDO::PARAM_STR);
+            if (!empty($searchQuery)) bindLikeValues($stmt, count($likeCols), $likeValue);
             if (!empty($searchSchool)) $stmt->bindValue(':school_id', $searchSchool, PDO::PARAM_INT);
             if (!empty($dateFrom)) $stmt->bindValue(':date_from', $dateFrom, PDO::PARAM_STR);
             if (!empty($dateTo)) $stmt->bindValue(':date_to', $dateTo, PDO::PARAM_STR);
@@ -57,14 +99,15 @@ if (!empty($searchQuery) || !empty($searchSchool) || !empty($dateFrom) || !empty
         }
         
         // Search Conferences
-        if ($searchType === 'all' || $searchType === 'conferences') {
+        if ($effectiveType === 'all' || $effectiveType === 'conferences') {
+            $likeCols = ['title', 'description', 'location'];
             $sql = "SELECT 'conference' as type, id, title, location as subtitle, 
                     date, user_id, NULL as school_id, created_at
                     FROM conferences 
                     WHERE 1=1 $userFilter";
             
             if (!empty($searchQuery)) {
-                $sql .= " AND (title LIKE :query OR description LIKE :query OR location LIKE :query)";
+                $sql .= buildLikeClause($likeCols);
             }
             if (!empty($dateFrom)) {
                 $sql .= " AND date >= :date_from";
@@ -74,7 +117,7 @@ if (!empty($searchQuery) || !empty($searchSchool) || !empty($dateFrom) || !empty
             }
             
             $stmt = $conn->prepare($sql);
-            if (!empty($searchQuery)) $stmt->bindValue(':query', "%$searchQuery%", PDO::PARAM_STR);
+            if (!empty($searchQuery)) bindLikeValues($stmt, count($likeCols), $likeValue);
             if (!empty($dateFrom)) $stmt->bindValue(':date_from', $dateFrom, PDO::PARAM_STR);
             if (!empty($dateTo)) $stmt->bindValue(':date_to', $dateTo, PDO::PARAM_STR);
             if (!$isAdmin) $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
@@ -84,14 +127,15 @@ if (!empty($searchQuery) || !empty($searchSchool) || !empty($dateFrom) || !empty
         }
         
         // Search Books
-        if ($searchType === 'all' || $searchType === 'books') {
+        if ($effectiveType === 'all' || $effectiveType === 'books') {
+            $likeCols = ['title', 'description'];
             $sql = "SELECT 'book' as type, id, title, description as subtitle, 
                     publication_date as date, user_id, NULL as school_id, created_at
                     FROM books 
                     WHERE 1=1 $userFilter";
             
             if (!empty($searchQuery)) {
-                $sql .= " AND (title LIKE :query OR description LIKE :query)";
+                $sql .= buildLikeClause($likeCols);
             }
             if (!empty($dateFrom)) {
                 $sql .= " AND publication_date >= :date_from";
@@ -101,7 +145,7 @@ if (!empty($searchQuery) || !empty($searchSchool) || !empty($dateFrom) || !empty
             }
             
             $stmt = $conn->prepare($sql);
-            if (!empty($searchQuery)) $stmt->bindValue(':query', "%$searchQuery%", PDO::PARAM_STR);
+            if (!empty($searchQuery)) bindLikeValues($stmt, count($likeCols), $likeValue);
             if (!empty($dateFrom)) $stmt->bindValue(':date_from', $dateFrom, PDO::PARAM_STR);
             if (!empty($dateTo)) $stmt->bindValue(':date_to', $dateTo, PDO::PARAM_STR);
             if (!$isAdmin) $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
@@ -111,14 +155,15 @@ if (!empty($searchQuery) || !empty($searchSchool) || !empty($dateFrom) || !empty
         }
         
         // Search Book Chapters
-        if ($searchType === 'all' || $searchType === 'chapters') {
+        if ($effectiveType === 'all' || $effectiveType === 'chapters') {
+            $likeCols = ['chapter_title', 'description', 'CAST(chapter_number AS CHAR)'];
             $sql = "SELECT 'chapter' as type, id, chapter_title as title, chapter_number as subtitle, 
                     publication_date as date, user_id, NULL as school_id, created_at
                     FROM book_chapters 
                     WHERE 1=1 $userFilter";
             
             if (!empty($searchQuery)) {
-                $sql .= " AND (chapter_title LIKE :query OR description LIKE :query OR chapter_number LIKE :query)";
+                $sql .= buildLikeClause($likeCols);
             }
             if (!empty($dateFrom)) {
                 $sql .= " AND publication_date >= :date_from";
@@ -128,7 +173,7 @@ if (!empty($searchQuery) || !empty($searchSchool) || !empty($dateFrom) || !empty
             }
             
             $stmt = $conn->prepare($sql);
-            if (!empty($searchQuery)) $stmt->bindValue(':query', "%$searchQuery%", PDO::PARAM_STR);
+            if (!empty($searchQuery)) bindLikeValues($stmt, count($likeCols), $likeValue);
             if (!empty($dateFrom)) $stmt->bindValue(':date_from', $dateFrom, PDO::PARAM_STR);
             if (!empty($dateTo)) $stmt->bindValue(':date_to', $dateTo, PDO::PARAM_STR);
             if (!$isAdmin) $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
@@ -138,14 +183,15 @@ if (!empty($searchQuery) || !empty($searchSchool) || !empty($dateFrom) || !empty
         }
         
         // Search Research Projects
-        if ($searchType === 'all' || $searchType === 'projects') {
-            $sql = "SELECT 'project' as type, id, title, funding as subtitle, 
+        if ($effectiveType === 'all' || $effectiveType === 'projects') {
+            $likeCols = ['title', 'description', 'CAST(funding_amount AS CHAR)'];
+            $sql = "SELECT 'project' as type, id, title, funding_amount as subtitle, 
                     start_date as date, user_id, NULL as school_id, created_at
                     FROM research_projects 
                     WHERE 1=1 $userFilter";
             
             if (!empty($searchQuery)) {
-                $sql .= " AND (title LIKE :query OR description LIKE :query OR funding LIKE :query)";
+                $sql .= buildLikeClause($likeCols);
             }
             if (!empty($dateFrom)) {
                 $sql .= " AND start_date >= :date_from";
@@ -155,7 +201,7 @@ if (!empty($searchQuery) || !empty($searchSchool) || !empty($dateFrom) || !empty
             }
             
             $stmt = $conn->prepare($sql);
-            if (!empty($searchQuery)) $stmt->bindValue(':query', "%$searchQuery%", PDO::PARAM_STR);
+            if (!empty($searchQuery)) bindLikeValues($stmt, count($likeCols), $likeValue);
             if (!empty($dateFrom)) $stmt->bindValue(':date_from', $dateFrom, PDO::PARAM_STR);
             if (!empty($dateTo)) $stmt->bindValue(':date_to', $dateTo, PDO::PARAM_STR);
             if (!$isAdmin) $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
@@ -165,14 +211,15 @@ if (!empty($searchQuery) || !empty($searchSchool) || !empty($dateFrom) || !empty
         }
         
         // Search Grants
-        if ($searchType === 'all' || $searchType === 'grants') {
+        if ($effectiveType === 'all' || $effectiveType === 'grants') {
+            $likeCols = ['title', 'description', 'funding_agency', 'CAST(amount AS CHAR)'];
             $sql = "SELECT 'grant' as type, id, title, funding_agency as subtitle, 
                     grant_date as date, user_id, NULL as school_id, created_at
                     FROM grants 
                     WHERE 1=1 $userFilter";
             
             if (!empty($searchQuery)) {
-                $sql .= " AND (title LIKE :query OR description LIKE :query OR funding_agency LIKE :query OR amount LIKE :query)";
+                $sql .= buildLikeClause($likeCols);
             }
             if (!empty($dateFrom)) {
                 $sql .= " AND grant_date >= :date_from";
@@ -182,7 +229,7 @@ if (!empty($searchQuery) || !empty($searchSchool) || !empty($dateFrom) || !empty
             }
             
             $stmt = $conn->prepare($sql);
-            if (!empty($searchQuery)) $stmt->bindValue(':query', "%$searchQuery%", PDO::PARAM_STR);
+            if (!empty($searchQuery)) bindLikeValues($stmt, count($likeCols), $likeValue);
             if (!empty($dateFrom)) $stmt->bindValue(':date_from', $dateFrom, PDO::PARAM_STR);
             if (!empty($dateTo)) $stmt->bindValue(':date_to', $dateTo, PDO::PARAM_STR);
             if (!$isAdmin) $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
@@ -192,14 +239,15 @@ if (!empty($searchQuery) || !empty($searchSchool) || !empty($dateFrom) || !empty
         }
         
         // Search Patents
-        if ($searchType === 'all' || $searchType === 'patents') {
+        if ($effectiveType === 'all' || $effectiveType === 'patents') {
+            $likeCols = ['title', 'description', 'application_number'];
             $sql = "SELECT 'patent' as type, id, title, application_number as subtitle, 
                     filing_date as date, user_id, NULL as school_id, created_at
                     FROM patents 
                     WHERE 1=1 $userFilter";
             
             if (!empty($searchQuery)) {
-                $sql .= " AND (title LIKE :query OR description LIKE :query OR application_number LIKE :query)";
+                $sql .= buildLikeClause($likeCols);
             }
             if (!empty($dateFrom)) {
                 $sql .= " AND filing_date >= :date_from";
@@ -209,7 +257,7 @@ if (!empty($searchQuery) || !empty($searchSchool) || !empty($dateFrom) || !empty
             }
             
             $stmt = $conn->prepare($sql);
-            if (!empty($searchQuery)) $stmt->bindValue(':query', "%$searchQuery%", PDO::PARAM_STR);
+            if (!empty($searchQuery)) bindLikeValues($stmt, count($likeCols), $likeValue);
             if (!empty($dateFrom)) $stmt->bindValue(':date_from', $dateFrom, PDO::PARAM_STR);
             if (!empty($dateTo)) $stmt->bindValue(':date_to', $dateTo, PDO::PARAM_STR);
             if (!$isAdmin) $stmt->bindValue(':user_id', $userId, PDO::PARAM_INT);
@@ -226,7 +274,10 @@ if (!empty($searchQuery) || !empty($searchSchool) || !empty($dateFrom) || !empty
         $totalResults = count($results);
         
     } catch (Exception $e) {
-        $error = "Search error: " . $e->getMessage();
+        error_log("search.php: " . $e->getMessage());
+        $error = "Search failed, please try again.";
+        $results = [];
+        $totalResults = 0;
     }
 }
 
@@ -334,6 +385,10 @@ $schools = $conn->query("SELECT * FROM schools ORDER BY name")->fetchAll(PDO::FE
             </form>
         </div>
 
+        <?php if (!empty($error)): ?>
+            <div class="alert alert-error"><?php echo htmlspecialchars($error); ?></div>
+        <?php endif; ?>
+
         <!-- Results -->
         <?php if (!empty($searchQuery) || !empty($searchSchool) || !empty($dateFrom) || !empty($dateTo)): ?>
             <?php if ($totalResults > 0): ?>
@@ -358,7 +413,7 @@ $schools = $conn->query("SELECT * FROM schools ORDER BY name")->fetchAll(PDO::FE
                     }
                     
                     // Determine edit link
-                    $editLink = "edit_{$result['type']}.php?id={$result['id']}";
+                    $editLink = ($editPages[$result['type']] ?? 'index.php') . '?id=' . urlencode($result['id']);
                 ?>
                     <div class="result-card <?php echo $result['type']; ?>">
                         <span class="result-type <?php echo $result['type']; ?>">
@@ -376,7 +431,7 @@ $schools = $conn->query("SELECT * FROM schools ORDER BY name")->fetchAll(PDO::FE
                             <span><strong>Date:</strong> <?php echo date('M d, Y', strtotime($result['date'])); ?></span>
                         </div>
                         <div class="result-actions">
-                            <a href="<?php echo $editLink; ?>" class="btn-small btn-edit">View/Edit</a>
+                            <a href="<?php echo htmlspecialchars($editLink); ?>" class="btn-small btn-edit">View/Edit</a>
                         </div>
                     </div>
                 <?php endforeach; ?>
