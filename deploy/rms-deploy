@@ -114,7 +114,10 @@ mysql_setup() {
     DB_NAME="$(env_value DB_NAME)"
     [[ -n "$DB_NAME" ]] || die "DB_NAME not found in $ENV_FILE"
 }
-cleanup() { [[ -n "$MYSQL_CNF" ]] && rm -f "$MYSQL_CNF"; }
+# Must always return 0: under `set -e` a non-zero return from the EXIT trap
+# turns every clean `exit 0` (e.g. the quiet "nothing new" timer run) into
+# exit status 1, so systemd would mark rms-deploy.service failed every run.
+cleanup() { if [[ -n "$MYSQL_CNF" ]]; then rm -f "$MYSQL_CNF"; fi; return 0; }
 trap cleanup EXIT
 
 db() { mysql --defaults-extra-file="$MYSQL_CNF" --batch --skip-column-names "$DB_NAME" "$@"; }
