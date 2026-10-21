@@ -99,7 +99,7 @@ class SisAuthService {
 
         $decoded = json_decode($responseBody, true);
         if (!is_array($decoded)) {
-            error_log('Unexpected SIS auth response: ' . $responseBody);
+            error_log('Unexpected SIS auth response (HTTP ' . $httpStatus . '): ' . $this->logSnippet($responseBody));
             return [
                 'success' => false,
                 'message' => 'SIS authentication returned an unexpected response.'
@@ -136,11 +136,20 @@ class SisAuthService {
             ];
         }
 
-        error_log('Unexpected SIS auth HTTP status ' . $httpStatus . ': ' . json_encode($decoded));
+        error_log('Unexpected SIS auth HTTP status ' . $httpStatus . ': ' . $this->logSnippet((string)json_encode($decoded)));
         return [
             'success' => false,
             'message' => $message ?: 'Unable to verify your credentials with SIS right now.'
         ];
+    }
+
+    /**
+     * Short, single-line excerpt of a response body for logging (never the
+     * full body, which may contain personal data or tokens).
+     */
+    private function logSnippet($body) {
+        $flat = preg_replace('/[\r\n]+/', ' ', (string)$body);
+        return function_exists('mb_substr') ? mb_substr($flat, 0, 200, 'UTF-8') : substr($flat, 0, 200);
     }
 
     /**

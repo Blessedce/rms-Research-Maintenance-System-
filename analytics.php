@@ -1,10 +1,14 @@
 <?php
 require_once 'session_init.php';
 require_once 'db.php';
+require_once 'auth.php';
 
-if (!isset($_SESSION['user_id'])) {
-    header('Location: login.php');
-    exit;
+requireLogin();
+
+// Analytics is for staff only (admins and lecturers).
+if (!isAdmin() && !isLecturer()) {
+    http_response_code(403);
+    die("<h1>Access Denied</h1><p>Analytics is available to administrators and lecturers only.</p><a href='index.php'>Go to Dashboard</a>");
 }
 
 $isAdmin = in_array('admin', $_SESSION['roles'] ?? []);
@@ -165,7 +169,7 @@ try {
     <link rel="stylesheet" href="CSS/app-shell.css">
     <link rel="stylesheet" href="CSS/admin-stats.css">
     <link rel="stylesheet" href="CSS/analytics.css">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
 <body>
     <nav class="top-navbar">

@@ -6,6 +6,10 @@
  */
 
 $configuredPrivateSisConfigPath = getenv('RMS_SIS_PRIVATE_CONFIG');
+// Fixed location first: with versioned release folders
+// (/var/www/rms/releases/<id>/, /var/www/html -> current release),
+// dirname(__DIR__) no longer resolves to /var/www.
+$fixedPrivateSisConfigPath = '/var/www/rms-private/sis_auth_secret.php';
 $defaultPrivateSisConfigPath = dirname(__DIR__) . '/rms-private/sis_auth_secret.php';
 $ownerHomePrivateSisConfigPath = '';
 
@@ -20,6 +24,7 @@ if (function_exists('posix_getpwuid')) {
 $privateSisConfigCandidates = $configuredPrivateSisConfigPath
     ? [$configuredPrivateSisConfigPath]
     : array_values(array_unique(array_filter([
+        $fixedPrivateSisConfigPath,
         $defaultPrivateSisConfigPath,
         $ownerHomePrivateSisConfigPath
     ])));

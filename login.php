@@ -13,6 +13,56 @@ $error = "";
 $success = "";
 $timeout = isset($_GET['timeout']) && $_GET['timeout'] == '1';
 $registered = isset($_GET['registered']) && $_GET['registered'] == '1';
+$inactive = isset($_GET['inactive']) && $_GET['inactive'] == '1';
+
+/**
+ * Lightweight per-IP login throttle (file based, so it survives cookie
+ * dropping). Stores failure timestamps as JSON, keyed by sha256(IP).
+ * Max LOGIN_MAX_FAILURES failures per LOGIN_WINDOW seconds.
+ */
+const LOGIN_MAX_FAILURES = 10;
+const LOGIN_WINDOW = 900;
+
+function loginLimiterFile() {
+    $dir = rtrim(sys_get_temp_dir(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'rms_login_limits';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0700, true);
+    }
+    return $dir . DIRECTORY_SEPARATOR . hash('sha256', $_SERVER['REMOTE_ADDR'] ?? 'unknown') . '.json';
+}
+
+/**
+ * Read (and optionally append to) the recent-failure list under an exclusive lock.
+ * Returns the number of failures inside the window, or 0 if the store is unusable.
+ */
+function loginLimiterUpdate($recordFailure) {
+    $fh = @fopen(loginLimiterFile(), 'c+');
+    if ($fh === false) {
+        return 0;
+    }
+    try {
+        if (!flock($fh, LOCK_EX)) {
+            return 0;
+        }
+        $data = json_decode((string)stream_get_contents($fh), true);
+        $cutoff = time() - LOGIN_WINDOW;
+        $times = array_values(array_filter(is_array($data) ? $data : [], function ($t) use ($cutoff) {
+            return is_int($t) && $t > $cutoff;
+        }));
+        if ($recordFailure) {
+            $times[] = time();
+        }
+        $times = array_slice($times, -LOGIN_MAX_FAILURES * 2);
+        ftruncate($fh, 0);
+        rewind($fh);
+        fwrite($fh, json_encode($times));
+        fflush($fh);
+        flock($fh, LOCK_UN);
+        return count($times);
+    } finally {
+        fclose($fh);
+    }
+}
 // Get flash message
 $flash = getFlashMessage();
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -33,6 +83,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $loginType = $_POST['login_type'] ?? 'auto'; // auto, sis, local
         if (empty($username) || empty($password)) {
             throw new Exception("Please enter both username and password");
+        }
+        if (loginLimiterUpdate(false) >= LOGIN_MAX_FAILURES) {
+            throw new Exception("Too many failed attempts. Try again in 15 minutes.");
         }
         $userObj = new User($conn);
         $authenticated = false;
@@ -138,7 +191,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if ($authenticated) {
             // Log successful login
-            logAudit($conn, 'USER_LOGIN', 'users', $_SESSION['user_id'], "Login via {$authSource}");
+            logAudit($conn, 'USER_LOGIN', 'users', $_SESSION['user_id']);
 
             // Redirect
             $redirectTo = $_SESSION['redirect_after_login'] ?? 'index.php';
@@ -151,6 +204,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header("Location: {$redirectTo}");
             exit;
         } else {
+            loginLimiterUpdate(true);
             throw new Exception("Invalid username or password");
         }
     } catch (Exception $e) {
@@ -193,6 +247,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <p class="sub">Sign in to continue to the Research Portal</p>
             <?php if ($registered): ?>
             <div class="alert alert-success"><span>✓</span><span>Account created! It is pending approval — you will receive an email once approved.</span></div>
+            <?php endif; ?>
+            <?php if ($timeout): ?>
+            <div class="alert alert-error"><span>✗</span><span>Your session expired. Please sign in again.</span></div>
+            <?php endif; ?>
+            <?php if ($inactive): ?>
+            <div class="alert alert-error"><span>✗</span><span>Your session has ended because your account is no longer active. Please contact the administrator.</span></div>
             <?php endif; ?>
             <?php if ($error): ?>
             <div class="alert alert-error"><span>✗</span><span><?php echo htmlspecialchars($error); ?></span></div>

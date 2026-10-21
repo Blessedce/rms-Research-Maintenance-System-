@@ -1,6 +1,9 @@
 <?php
 require_once 'session_init.php';
 require_once 'db.php';
+require_once 'auth.php';
+
+requireLogin();
 
 // Admin only
 if (!isset($_SESSION['user_id']) || !in_array('admin', $_SESSION['roles'] ?? [])) {
@@ -59,6 +62,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_delete'])) {
             throw new Exception("Invalid security token. Please refresh and try again.");
         }
 
+        // Record the deletion before the row disappears (audit_logs.user_id is
+        // the acting admin, so this survives the delete).
+        logAudit($conn, 'USER_DELETED', 'users', $userId);
+
         // Begin transaction
         $conn->beginTransaction();
 
@@ -89,7 +96,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_delete'])) {
         if ($conn->inTransaction()) {
             $conn->rollBack();
         }
-        $_SESSION['error'] = "Error deleting user: " . $e->getMessage();
+        if ($e instanceof PDOException && $e->getCode() === '23000') {
+            // Foreign-key constraint: the user is still referenced elsewhere
+            // (clearances, reviews, audit history, supervised students...).
+            error_log("User {$userId} delete blocked by FK constraint: " . $e->getMessage());
+            $_SESSION['error'] = "This user cannot be deleted because other records still reference them. Suspend the account instead.";
+        } elseif ($e instanceof PDOException) {
+            error_log("User {$userId} delete failed: " . $e->getMessage());
+            $_SESSION['error'] = "Error deleting user. Please try again or suspend the account instead.";
+        } else {
+            $_SESSION['error'] = "Error deleting user: " . $e->getMessage();
+        }
         header('Location: users.php');
         exit;
     }

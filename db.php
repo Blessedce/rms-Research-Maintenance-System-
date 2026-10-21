@@ -64,6 +64,14 @@ try {
     ");
 }
 
+// SECURITY: many pages guard with a bare isset($_SESSION['user_id']) instead
+// of requireLogin(), so suspensions/role changes never reached those sessions.
+// Re-check the logged-in user here (throttled to once per 60s in auth.php).
+if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_ACTIVE && !empty($_SESSION['user_id'])) {
+    require_once __DIR__ . '/auth.php';
+    revalidateSessionUser();
+}
+
 /**
  * Helper function to check database connection
  */

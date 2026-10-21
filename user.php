@@ -126,8 +126,8 @@ class User {
             // migration in database/migration_add_pending_status.sql.
             $stmt = $this->conn->prepare("
                 INSERT INTO {$this->table}
-                (username, email, password, school_id, user_type, student_id, programme, qualifications, supervisor_id, status, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NOW())
+                (username, email, password, school_id, user_type, student_id, programme, qualifications, supervisor_id, full_name, phone, auth_source, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'local', 'pending', NOW())
             ");
 
             $stmt->execute([
@@ -139,7 +139,9 @@ class User {
                 $additionalData['student_id'] ?? null,
                 $additionalData['programme'] ?? null,
                 $additionalData['qualifications'] ?? null,
-                $additionalData['supervisor_id'] ?? null
+                $additionalData['supervisor_id'] ?? null,
+                $additionalData['full_name'] ?? null,
+                ($additionalData['phone'] ?? '') !== '' ? $additionalData['phone'] : null
             ]);
 
             $userId = $this->conn->lastInsertId();
@@ -156,7 +158,9 @@ class User {
             ];
 
         } catch (PDOException $e) {
-            $this->conn->rollBack();
+            if ($this->conn->inTransaction()) {
+                $this->conn->rollBack();
+            }
             error_log("Signup error: " . $e->getMessage());
             return [
                 'success' => false,
@@ -275,6 +279,18 @@ class User {
             // SIS users keep a random unusable local hash so the delegated password is never stored here.
             $shadowPasswordHash = $this->generateUnusablePasswordHash();
             $matchedUser = $match['user'];
+
+            // A local admin decision (suspension/rejection) must not be undone by
+            // a successful SIS login: keep the local status and refuse sign-in.
+            if ($matchedUser && in_array($matchedUser['status'] ?? null, ['suspended', 'rejected'], true)) {
+                $this->conn->rollBack();
+                return [
+                    'success' => false,
+                    'message' => ($matchedUser['status'] === 'suspended')
+                        ? 'Your account has been suspended. Please contact the administrator.'
+                        : 'Your account application was not approved. Please contact the administrator.'
+                ];
+            }
 
             if ($matchedUser) {
                 $stmt = $this->conn->prepare("
@@ -672,7 +688,7 @@ class User {
     private function isValidSupervisor($userId) {
         $stmt = $this->conn->prepare("
             SELECT id FROM {$this->table}
-            WHERE id = ? AND user_type IN ('lecturer', 'admin')
+            WHERE id = ? AND user_type IN ('lecturer', 'admin') AND status = 'active'
         ");
         $stmt->execute([$userId]);
         return $stmt->fetch() !== false;
@@ -932,7 +948,22 @@ class User {
             }
         }
 
-        $this->conn->prepare("DELETE FROM user_roles WHERE user_id = ?")->execute([$userId]);
+        // Only the SIS-managed roles are reconciled here. Roles granted locally by an
+        // admin (admin, author, reviewer, editor, ...) are never removed by a sync.
+        $sisManagedRoles = ['student', 'lecturer'];
+        $staleRoles = array_values(array_diff($sisManagedRoles, $roleNames));
+
+        if (!empty($staleRoles)) {
+            $stalePlaceholders = implode(',', array_fill(0, count($staleRoles), '?'));
+            $deleteStmt = $this->conn->prepare("
+                DELETE ur FROM user_roles ur
+                JOIN roles r ON r.id = ur.role_id
+                WHERE ur.user_id = ? AND r.name IN ({$stalePlaceholders})
+            ");
+            $deleteStmt->execute(array_merge([$userId], $staleRoles));
+        }
+
+        $currentRoles = $this->getUserRoles($userId);
 
         $insertStmt = $this->conn->prepare("
             INSERT INTO user_roles (user_id, role_id)
@@ -940,7 +971,9 @@ class User {
         ");
 
         foreach ($roleNames as $roleName) {
-            $insertStmt->execute([$userId, $roleIdsByName[$roleName]]);
+            if (!in_array($roleName, $currentRoles, true)) {
+                $insertStmt->execute([$userId, $roleIdsByName[$roleName]]);
+            }
         }
 
         return ['success' => true];

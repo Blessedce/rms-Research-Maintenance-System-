@@ -13,6 +13,17 @@
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 
+require_once __DIR__ . '/env.php';
+
+/**
+ * Base URL used for links in outgoing emails. Taken from configuration
+ * (APP_URL) instead of the request's Host header, which is attacker
+ * controlled and would let a forged Host poison links in emails.
+ */
+function appBaseUrl() {
+    return rtrim((string)env('APP_URL', 'https://rms.zcasu.edu.zm'), '/');
+}
+
 /**
  * Send email via Office365 SMTP
  *
@@ -142,7 +153,7 @@ Dear $userName,
 
 Great news! Your ZCAS University RMS account has been approved.
 
-You can now login at: https://" . $_SERVER['HTTP_HOST'] . "/login.php
+You can now login at: " . appBaseUrl() . "/login.php
 
 Login Details:
 - Username: $username
@@ -188,7 +199,7 @@ User Details:
     $message .= "
 
 Please review and approve this account in the admin panel:
-https://" . $_SERVER['HTTP_HOST'] . "/admin.php?section=pending_users
+" . appBaseUrl() . "/users.php?filter=pending
 
 Best regards,
 ZCAS RMS System
@@ -244,7 +255,7 @@ Application Details:
 Your supervisor has been notified to review your application. You will receive updates as your application progresses through the review process.
 
 You can track your application status at:
-https://" . $_SERVER['HTTP_HOST'] . "/my_clearances.php
+" . appBaseUrl() . "/my_clearances.php
 
 Best regards,
 ZCAS University Research Office
@@ -270,7 +281,7 @@ Application Details:
 - Research Title: $researchTitle
 
 Please review the application at:
-https://" . $_SERVER['HTTP_HOST'] . "/supervisor_review.php
+" . appBaseUrl() . "/supervisor_review.php
 
 Best regards,
 ZCAS University Research Office
@@ -298,7 +309,7 @@ Application Details:
 - Research Title: $researchTitle
 
 Please review the application at:
-https://" . $_SERVER['HTTP_HOST'] . "/ethics_review.php
+" . appBaseUrl() . "/ethics_review.php
 
 Best regards,
 ZCAS University Research Office
@@ -325,7 +336,7 @@ Application Details:
 - Expiry Date: $expiryDate
 
 You can download your approval certificate at:
-https://" . $_SERVER['HTTP_HOST'] . "/my_clearances.php
+" . appBaseUrl() . "/my_clearances.php
 
 Please ensure you conduct your research in accordance with the approved protocol.
 
@@ -356,7 +367,7 @@ Review Comments:
 $comments
 
 Please revise your application and resubmit at:
-https://" . $_SERVER['HTTP_HOST'] . "/my_clearances.php
+" . appBaseUrl() . "/my_clearances.php
 
 Best regards,
 ZCAS University Research Office

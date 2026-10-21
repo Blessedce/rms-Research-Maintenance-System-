@@ -170,7 +170,7 @@ $flash = getFlashMessage();
 
     <div class="page-container">
         <?php if ($flash): ?>
-            <div class="alert alert-<?php echo $flash['type']; ?>">
+            <div class="alert alert-<?php echo htmlspecialchars($flash['type']); ?>">
                 <strong><?php echo $flash['type'] === 'success' ? 'Success' : 'Info'; ?>:</strong>
                 <span><?php echo htmlspecialchars($flash['message']); ?></span>
             </div>
@@ -481,7 +481,7 @@ $flash = getFlashMessage();
                     <?php foreach ($bookChapters as $chapter): ?>
                         <div class="entry">
                             <h4><?php echo htmlspecialchars($chapter['chapter_title']); ?></h4>
-                            <p><strong>Chapter Number:</strong> <?php echo $chapter['chapter_number']; ?></p>
+                            <p><strong>Chapter Number:</strong> <?php echo htmlspecialchars((string)$chapter['chapter_number']); ?></p>
                             <p><?php echo htmlspecialchars($chapter['description']); ?></p>
                             <p><strong>Publication Date:</strong> <?php echo date('M d, Y', strtotime($chapter['publication_date'])); ?></p>
                             <a href="edit_book_chapter.php?id=<?php echo $chapter['id']; ?>" class="btn btn-sm btn-primary">Edit</a>

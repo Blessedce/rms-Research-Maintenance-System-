@@ -1,6 +1,9 @@
 <?php
 require_once 'session_init.php';
 require_once 'db.php';
+require_once 'auth.php';
+
+requireLogin();
 
 // Admin only
 if (!isset($_SESSION['user_id']) || !in_array('admin', $_SESSION['roles'] ?? [])) {
@@ -26,22 +29,56 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             throw new Exception("Invalid security token. Please refresh and try again.");
         }
 
-        $newRoles = $_POST['roles'] ?? [];
+        $submittedRoles = $_POST['roles'] ?? [];
+        if (!is_array($submittedRoles)) {
+            $submittedRoles = [];
+        }
+
+        // Whitelist submitted role ids against the roles table
+        $validRoleIds = array_map('intval', $conn->query("SELECT id FROM roles")->fetchAll(PDO::FETCH_COLUMN));
+        $newRoles = array_values(array_unique(array_intersect(
+            array_map('intval', array_filter($submittedRoles, 'is_scalar')),
+            $validRoleIds
+        )));
 
         // Prevent removing all roles
         if (empty($newRoles)) {
             throw new Exception("User must have at least one role.");
         }
 
-        // Delete existing roles
-        $stmt = $conn->prepare("DELETE FROM user_roles WHERE user_id = ?");
-        $stmt->execute([$userId]);
-
-        // Insert new roles
-        foreach ($newRoles as $roleId) {
-            $stmt = $conn->prepare("INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)");
-            $stmt->execute([$userId, $roleId]);
+        // Prevent an admin from removing their own admin role
+        if ($userId === (int)$_SESSION['user_id']) {
+            $adminRoleStmt = $conn->prepare("SELECT id FROM roles WHERE name = 'admin' LIMIT 1");
+            $adminRoleStmt->execute();
+            $adminRoleId = $adminRoleStmt->fetchColumn();
+            if ($adminRoleId !== false && !in_array((int)$adminRoleId, $newRoles, true)) {
+                throw new Exception("You cannot remove your own admin role.");
+            }
         }
+
+        try {
+            $conn->beginTransaction();
+
+            // Delete existing roles
+            $stmt = $conn->prepare("DELETE FROM user_roles WHERE user_id = ?");
+            $stmt->execute([$userId]);
+
+            // Insert new roles
+            $stmt = $conn->prepare("INSERT INTO user_roles (user_id, role_id) VALUES (?, ?)");
+            foreach ($newRoles as $roleId) {
+                $stmt->execute([$userId, $roleId]);
+            }
+
+            $conn->commit();
+        } catch (Throwable $e) {
+            if ($conn->inTransaction()) {
+                $conn->rollBack();
+            }
+            error_log("Role update failed for user {$userId}: " . $e->getMessage());
+            throw new Exception("Failed to update user roles. Please try again.");
+        }
+
+        logAudit($conn, 'USER_ROLES_UPDATED', 'users', $userId);
 
         $_SESSION['success'] = "User roles updated successfully!";
         header('Location: users.php');
@@ -141,7 +178,7 @@ if (empty($_SESSION['csrf_token'])) {
                                     onchange="this.closest('.role-checkbox').classList.toggle('checked', this.checked)"
                                 >
                                 <div>
-                                    <div class="role-title"><?php echo ucfirst($role['name']); ?></div>
+                                    <div class="role-title"><?php echo htmlspecialchars(ucfirst($role['name'])); ?></div>
                                     <p class="role-description">
                                         <?php
                                         $descriptions = [

@@ -26,6 +26,54 @@ function requireLogin() {
         header("Location: login.php");
         exit;
     }
+
+    checkSessionTimeout();
+    revalidateSessionUser();
+}
+
+/**
+ * Re-check the logged-in user against the database (at most every $interval
+ * seconds) so that suspensions, deletions and role changes take effect on
+ * existing sessions. Fails open (keeps the session) only on a DB exception,
+ * so a transient DB problem doesn't log everyone out.
+ */
+function revalidateSessionUser($interval = 60) {
+    global $conn;
+
+    if (!isLoggedIn() || !isset($conn) || !($conn instanceof PDO)) {
+        return;
+    }
+
+    $lastCheck = (int)($_SESSION['last_db_check'] ?? 0);
+    if ((time() - $lastCheck) < $interval) {
+        return;
+    }
+
+    try {
+        $stmt = $conn->prepare("SELECT status, user_type FROM users WHERE id = ? LIMIT 1");
+        $stmt->execute([getCurrentUserId()]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$row || $row['status'] !== 'active') {
+            clearUserSession();
+            header("Location: login.php?inactive=1");
+            exit;
+        }
+
+        $roleStmt = $conn->prepare("
+            SELECT r.name
+            FROM roles r
+            JOIN user_roles ur ON r.id = ur.role_id
+            WHERE ur.user_id = ?
+        ");
+        $roleStmt->execute([getCurrentUserId()]);
+
+        $_SESSION['roles'] = $roleStmt->fetchAll(PDO::FETCH_COLUMN);
+        $_SESSION['user_type'] = $row['user_type'];
+        $_SESSION['last_db_check'] = time();
+    } catch (PDOException $e) {
+        error_log("Session revalidation failed (keeping session): " . $e->getMessage());
+    }
 }
 
 /**
@@ -101,6 +149,7 @@ function setUserSession($user, $roles = []) {
     $_SESSION['user_type'] = $user['user_type'];
     $_SESSION['roles'] = $roles;
     $_SESSION['last_activity'] = time();
+    $_SESSION['last_db_check'] = time();
 
 
     // Regenerate session ID for security

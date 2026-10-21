@@ -2,6 +2,10 @@
 require_once 'session_init.php';
 require_once 'db.php';
 require_once 'email.php';
+require_once 'auth.php';
+
+// Re-validates the session against the DB (status/roles) before the admin check.
+requireLogin();
 
 // Admin only
 if (!isset($_SESSION['user_id']) || !in_array('admin', $_SESSION['roles'] ?? [])) {
@@ -195,8 +199,11 @@ if ($filter !== 'all') {
 }
 
 if (!empty($search)) {
-    $where[] = "(u.username LIKE :search OR u.email LIKE :search OR u.full_name LIKE :search OR u.student_id LIKE :search)";
-    $params[':search'] = "%{$search}%";
+    // Native prepares (EMULATE_PREPARES=false) reject a reused named placeholder
+    $where[] = "(u.username LIKE :search1 OR u.email LIKE :search2 OR u.full_name LIKE :search3 OR u.student_id LIKE :search4)";
+    for ($i = 1; $i <= 4; $i++) {
+        $params[":search$i"] = "%{$search}%";
+    }
 }
 
 $whereClause = !empty($where) ? "WHERE " . implode(' AND ', $where) : '';

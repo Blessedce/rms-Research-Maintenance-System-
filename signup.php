@@ -18,12 +18,14 @@ $success = "";
 $schools = $conn->query("SELECT id, name FROM schools ORDER BY name")->fetchAll(PDO::FETCH_ASSOC);
 
 // Get list of supervisors
+// Only active lecturers/admins; select only what the public form displays
+// (no emails). Admin accounts expose nothing beyond their name.
 $supervisors = $conn->query("
-    SELECT id, username, email, qualifications
+    SELECT id, user_type, COALESCE(NULLIF(full_name, ''), username) AS display_name, qualifications
     FROM users
     WHERE user_type IN ('lecturer', 'admin')
     AND status = 'active'
-    ORDER BY username
+    ORDER BY display_name
 ")->fetchAll(PDO::FETCH_ASSOC);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -109,7 +111,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'supervisor_id' => $additionalData['supervisor_id'] ?? null
             ]);
 
-            logAudit($conn, 'ACCOUNT_CREATED', 'users', $result['user_id'], "New {$userType} account - pending approval");
+            logAudit($conn, 'ACCOUNT_CREATED', 'users', $result['user_id']);
 
             header('Location: login.php?registered=1');
             exit;
@@ -297,8 +299,8 @@ function sendSignupNotificationEmails($conn, $userId, $userType, $userData) {
                             <option value="">-- Select Supervisor --</option>
                             <?php foreach ($supervisors as $sup): ?>
                                 <option value="<?php echo $sup['id']; ?>">
-                                    <?php echo htmlspecialchars($sup['username']); ?>
-                                    <?php if ($sup['qualifications']): ?>
+                                    <?php echo htmlspecialchars($sup['display_name']); ?>
+                                    <?php if ($sup['user_type'] !== 'admin' && !empty($sup['qualifications'])): ?>
                                         - <?php echo htmlspecialchars($sup['qualifications']); ?>
                                     <?php endif; ?>
                                 </option>
