@@ -242,12 +242,16 @@ else
     mv "$LIVE_DIR" "$BACKUP"
     ln -s "$RMS_BASE/current" "$LIVE_DIR"
     reload
-    if curl -fsS -m 10 http://127.0.0.1/health.php 2>/dev/null | grep -q '^OK'; then
+    # Same health URL/Host as rms-deploy uses (deploy.conf may set HEALTH_HOST).
+    HC_URL="$( . "$CONF_DIR/deploy.conf" 2>/dev/null; echo "${HEALTH_URL:-http://127.0.0.1/health.php}" )"
+    HC_HOST="$( . "$CONF_DIR/deploy.conf" 2>/dev/null; echo "${HEALTH_HOST:-}" )"
+    HC_ARGS=(-fsS -m 10); [[ -n "$HC_HOST" ]] && HC_ARGS+=(-H "Host: $HC_HOST")
+    if curl "${HC_ARGS[@]}" "$HC_URL" 2>/dev/null | grep -q '^OK'; then
         ok "site is answering from the new release (old site kept at $BACKUP)"
     else
         warn "Health check failed — putting the old site back"
         rm -f "$LIVE_DIR"; mv "$BACKUP" "$LIVE_DIR"; reload
-        die "Reverted to the original $LIVE_DIR. Check: curl -v http://127.0.0.1/health.php and /var/log/apache2/error.log (if Apache only serves a named host, set HEALTH_HOST in $CONF_DIR/deploy.conf)."
+        die "Reverted to the original $LIVE_DIR. Check: curl -v $HC_URL and /var/log/apache2/error.log (if Apache only serves a named host, set HEALTH_HOST in $CONF_DIR/deploy.conf)."
     fi
 fi
 
