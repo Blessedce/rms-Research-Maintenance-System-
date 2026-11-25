@@ -151,8 +151,10 @@ $flash = getFlashMessage();
                     </li>
                 <?php endif; ?>
 
-                <?php if (hasRole('admin')): ?>
+                <?php if (isEthicsReviewer()): ?>
                     <li><a href="ethics_review.php">Ethics Review</a></li>
+                <?php endif; ?>
+                <?php if (isAdmin()): ?>
                     <li><a href="admin.php">Admin</a></li>
                 <?php endif; ?>
 

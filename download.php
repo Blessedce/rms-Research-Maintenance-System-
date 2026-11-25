@@ -1,6 +1,7 @@
 <?php
 require_once 'session_init.php';
 require_once 'db.php';
+require_once __DIR__ . '/auth.php';
 require_once 'FileUpload.php';
 
 if (!isset($_SESSION['user_id'])) {
@@ -25,7 +26,7 @@ if (!$file) {
 // guessed/incremented ?file=<id> — there was no ownership check at all.
 // Only the uploader, the owner of the submission the file is attached to,
 // or an admin may download it.
-$isAdmin = in_array('admin', $_SESSION['roles'] ?? []);
+$isAdmin = isAdmin();
 if (!$fileUpload->canAccessFile($file, $_SESSION['user_id'], $isAdmin)) {
     die("Access denied.");
 }

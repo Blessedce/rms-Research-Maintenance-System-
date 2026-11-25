@@ -144,9 +144,11 @@ function sendSignupNotificationEmails($conn, $userId, $userType, $userData) {
 
     // 2. Send approval request to all active admins
     $admins = $conn->query("
-        SELECT email
-        FROM users
-        WHERE user_type = 'admin' AND status = 'active'
+        SELECT DISTINCT u.email
+        FROM users u
+        JOIN user_roles ur ON u.id = ur.user_id
+        JOIN roles r ON ur.role_id = r.id
+        WHERE r.name = 'admin' AND u.status = 'active'
     ")->fetchAll(PDO::FETCH_COLUMN);
 
     if (!empty($admins)) {

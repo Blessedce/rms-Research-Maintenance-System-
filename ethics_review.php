@@ -5,7 +5,7 @@ require_once 'Ethicalclearance.php';
 require_once 'auth.php';
 
 requireLogin();
-requireRole('admin');
+requireEthicsReviewer();
 
 $clearanceObj = new EthicalClearance($conn);
 
@@ -77,10 +77,14 @@ $flash = getFlashMessage();
             </div>
             <ul class="navbar-menu">
                 <li><a href="index.php">My Dashboard</a></li>
+                <?php if (isAdmin()): ?>
                 <li><a href="admin.php">Admin</a></li>
                 <li><a href="users.php">Manage Users</a></li>
+                <?php endif; ?>
                 <li><a href="ethics_review.php" class="active">Ethics Review</a></li>
+                <?php if (isAdmin() || isLecturer()): ?>
                 <li><a href="analytics.php">Analytics</a></li>
+                <?php endif; ?>
                 <li><a href="logout.php" style="color: var(--danger-color);">Logout</a></li>
             </ul>
         </div>

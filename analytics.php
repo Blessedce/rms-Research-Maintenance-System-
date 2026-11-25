@@ -11,7 +11,7 @@ if (!isAdmin() && !isLecturer()) {
     die("<h1>Access Denied</h1><p>Analytics is available to administrators and lecturers only.</p><a href='index.php'>Go to Dashboard</a>");
 }
 
-$isAdmin = in_array('admin', $_SESSION['roles'] ?? []);
+$isAdmin = isAdmin();
 $userId = $_SESSION['user_id'];
 
 // SCOPE: Analytics used to run every query institution-wide and show it to

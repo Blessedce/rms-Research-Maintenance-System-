@@ -6,7 +6,7 @@ require_once 'auth.php';
 requireLogin();
 
 // Admin only
-if (!isset($_SESSION['user_id']) || !in_array('admin', $_SESSION['roles'] ?? [])) {
+if (!isset($_SESSION['user_id']) || !isAdmin()) {
     $_SESSION['error'] = "Access denied.";
     header('Location: index.php');
     exit;
@@ -99,8 +99,19 @@ if (!$user) {
     exit;
 }
 
+// Friendly role names for the checkboxes
+$roleTitles = [
+    'admin' => 'Administrator',
+    'ethics_committee' => 'Ethics Committee',
+    'lecturer' => 'Lecturer',
+    'student' => 'Student',
+    'author' => 'Author',
+    'reviewer' => 'Reviewer',
+    'editor' => 'Editor',
+];
+
 // Get all roles
-$roles = $conn->query("SELECT * FROM roles")->fetchAll(PDO::FETCH_ASSOC);
+$roles = $conn->query("SELECT * FROM roles ORDER BY FIELD(name, 'admin', 'ethics_committee', 'lecturer', 'student') = 0, FIELD(name, 'admin', 'ethics_committee', 'lecturer', 'student'), name")->fetchAll(PDO::FETCH_ASSOC);
 
 // Get user's current roles
 $stmt = $conn->prepare("SELECT role_id FROM user_roles WHERE user_id = ?");
@@ -178,14 +189,17 @@ if (empty($_SESSION['csrf_token'])) {
                                     onchange="this.closest('.role-checkbox').classList.toggle('checked', this.checked)"
                                 >
                                 <div>
-                                    <div class="role-title"><?php echo htmlspecialchars(ucfirst($role['name'])); ?></div>
+                                    <div class="role-title"><?php echo htmlspecialchars($roleTitles[$role['name']] ?? ucwords(str_replace('_', ' ', $role['name']))); ?></div>
                                     <p class="role-description">
                                         <?php
                                         $descriptions = [
-                                            'admin' => 'Full system access - can manage users, view all submissions, and access admin panel',
-                                            'author' => 'Standard user - can create, edit, and manage their own research submissions',
-                                            'reviewer' => 'Can review ethical clearance applications and provide feedback',
-                                            'guest' => 'Read-only access - can view but not create or edit submissions'
+                                            'admin' => 'Full system access: manage users and roles, admin panel, all submissions, and ethics review',
+                                            'ethics_committee' => 'Reviews and decides ethical clearance applications (approve, reject, request revisions) and sees their documents. No admin rights',
+                                            'lecturer' => 'Academic staff (normally set from SIS): supervises students and submits research outputs',
+                                            'student' => 'Student researcher (normally set from SIS): submits topics and ethical clearance applications',
+                                            'author' => 'Not used by the system yet',
+                                            'reviewer' => 'Not used by the system yet. For ethics review, use Ethics Committee',
+                                            'editor' => 'Not used by the system yet',
                                         ];
                                         echo $descriptions[$role['name']] ?? 'User role with specific permissions';
                                         ?>

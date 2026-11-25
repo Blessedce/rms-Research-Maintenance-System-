@@ -1,6 +1,7 @@
 <?php
 require_once 'session_init.php';
 require_once 'db.php';
+require_once __DIR__ . '/auth.php';
 require_once 'Conference.php';
 
 if (!isset($_SESSION['user_id'])) {
@@ -17,7 +18,7 @@ if (!isset($_GET['id'])) {
 }
 
 $conferenceId = (int)$_GET['id'];
-$isAdmin = in_array('admin', $_SESSION['roles'] ?? []);
+$isAdmin = isAdmin();
 
 // Fetch conference data and enforce ownership BEFORE displaying or updating anything.
 // SECURITY: this used to be missing entirely — any logged-in user could view and

@@ -42,7 +42,7 @@ if (empty($type) || $id <= 0) {
 }
 
 // Check if user is admin OR owns the submission
-$isAdmin = in_array('admin', $_SESSION['roles'] ?? []);
+$isAdmin = isAdmin();
 $userId = $_SESSION['user_id'];
 
 // Map types to table names

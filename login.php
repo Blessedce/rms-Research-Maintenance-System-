@@ -197,7 +197,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $redirectTo = $_SESSION['redirect_after_login'] ?? 'index.php';
             unset($_SESSION['redirect_after_login']);
 
-            if (in_array('admin', $_SESSION['roles'] ?? [])) {
+            if (isAdmin()) {
                 $redirectTo = 'admin.php';
             }
 

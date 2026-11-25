@@ -3,6 +3,7 @@
 require_once 'session_init.php';
 
 require_once 'db.php';
+require_once __DIR__ . '/auth.php';
 require_once 'BookChapter.php';
 
 // Check if logged in
@@ -13,7 +14,7 @@ if (!isset($_SESSION['user_id'])) {
 
 $chapterObj = new BookChapter($conn);
 $error = "";
-$isAdmin = in_array('admin', $_SESSION['roles'] ?? []);
+$isAdmin = isAdmin();
 
 // Resolve the target id from POST (form resubmission) or GET (initial load).
 $id = isset($_POST['id']) ? (int)$_POST['id'] : (isset($_GET['id']) ? (int)$_GET['id'] : 0);

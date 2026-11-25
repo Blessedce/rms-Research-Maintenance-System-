@@ -1,6 +1,7 @@
 <?php
 require_once 'session_init.php';
 require_once 'db.php';
+require_once __DIR__ . '/auth.php';
 require_once 'FileUpload.php';
 
 if (!isset($_SESSION['user_id'])) {
@@ -39,7 +40,7 @@ $fileUpload = new FileUpload($conn);
 $userId = $_SESSION['user_id'];
 
 // Verify ownership (user can only upload to their own submissions unless admin)
-$isAdmin = in_array('admin', $_SESSION['roles'] ?? []);
+$isAdmin = isAdmin();
 if (!$isAdmin) {
     $stmt = $conn->prepare("SELECT user_id FROM $tableName WHERE id = ?");
     $stmt->execute([$submissionId]);

@@ -1,13 +1,14 @@
 <?php
 require_once 'session_init.php';
 require_once 'db.php';
+require_once __DIR__ . '/auth.php';
 
 if (!isset($_SESSION['user_id'])) {
     header('Location: login.php');
     exit;
 }
 
-$isAdmin = in_array('admin', $_SESSION['roles'] ?? []);
+$isAdmin = isAdmin();
 $userId = $_SESSION['user_id'];
 
 // Get search parameters

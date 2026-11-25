@@ -614,7 +614,7 @@ class EthicalClearance {
                 }
             }
             if ($action === 'approved') {
-                $admins = $this->conn->query("SELECT u.email FROM users u JOIN user_roles ur ON u.id = ur.user_id JOIN roles r ON ur.role_id = r.id WHERE r.name = 'admin'")->fetchAll(PDO::FETCH_COLUMN);
+                $admins = $this->conn->query("SELECT DISTINCT u.email FROM users u JOIN user_roles ur ON u.id = ur.user_id JOIN roles r ON ur.role_id = r.id WHERE r.name IN ('admin', 'ethics_committee') AND u.status = 'active'")->fetchAll(PDO::FETCH_COLUMN);
                 if (!empty($admins)) {
                     sendEthicsReviewRequest($admins, $studentName, $appNum, $title, true);
                 }
@@ -861,16 +861,16 @@ class EthicalClearance {
     }
 
     /**
-     * Notify ethics committee (all admins)
+     * Notify the ethics committee (admins + Ethics Committee members)
      */
     private function notifyEthicsCommittee($clearanceId, $message) {
         try {
             $stmt = $this->conn->prepare("
-                SELECT u.id
+                SELECT DISTINCT u.id
                 FROM users u
                 JOIN user_roles ur ON u.id = ur.user_id
                 JOIN roles r ON ur.role_id = r.id
-                WHERE r.name = 'admin'
+                WHERE r.name IN ('admin', 'ethics_committee') AND u.status = 'active'
             ");
             $stmt->execute();
             $admins = $stmt->fetchAll(PDO::FETCH_COLUMN);

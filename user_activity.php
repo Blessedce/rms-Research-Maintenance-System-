@@ -9,9 +9,10 @@
  */
 require_once 'session_init.php';
 require_once 'db.php';
+require_once __DIR__ . '/auth.php';
 
 // Admin only
-if (!isset($_SESSION['user_id']) || !in_array('admin', $_SESSION['roles'] ?? [])) {
+if (!isset($_SESSION['user_id']) || !isAdmin()) {
     $_SESSION['error'] = "Access denied. Admin privileges required.";
     header('Location: index.php');
     exit;

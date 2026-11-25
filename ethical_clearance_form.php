@@ -227,7 +227,7 @@ function sendClearanceSubmissionEmail($data, $appNumber, $userType) {
         $email = $data['investigator_email'] ?? null;
         $name  = $data['investigator_name'] ?? 'Colleague';
         if ($email) sendClearanceSubmissionConfirmation($email, $name, $appNumber, $data['research_title']);
-        $admins = $conn->query("SELECT u.email FROM users u JOIN user_roles ur ON u.id = ur.user_id JOIN roles r ON ur.role_id = r.id WHERE r.name = 'admin'")->fetchAll(PDO::FETCH_COLUMN);
+        $admins = $conn->query("SELECT DISTINCT u.email FROM users u JOIN user_roles ur ON u.id = ur.user_id JOIN roles r ON ur.role_id = r.id WHERE r.name IN ('admin', 'ethics_committee') AND u.status = 'active'")->fetchAll(PDO::FETCH_COLUMN);
         if (!empty($admins)) sendEthicsReviewRequest($admins, $name, $appNumber, $data['research_title'], false);
     }
 }

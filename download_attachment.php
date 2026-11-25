@@ -15,6 +15,7 @@
  */
 require_once 'session_init.php';
 require_once 'db.php';
+require_once __DIR__ . '/auth.php';
 require_once 'Ethicalclearance.php';
 require_once 'FileUpload.php'; // for UPLOAD_BASE_DIR (also loads paths.php)
 
@@ -40,7 +41,7 @@ if (!$clearance) {
 // SECURITY: only the applicant, an assigned supervisor/co-supervisor, or an
 // admin (ethics committee) may download attachments for this application.
 $userId = $_SESSION['user_id'];
-$isAdmin = in_array('admin', $_SESSION['roles'] ?? []);
+$isAdmin = isAdmin();
 $isOwner = isset($clearance['user_id']) && (int)$clearance['user_id'] === (int)$userId;
 $supervisorIds = array_filter([
     $clearance['supervisor_id'] ?? null,
@@ -48,8 +49,12 @@ $supervisorIds = array_filter([
     $clearance['co_supervisor2_id'] ?? null,
 ]);
 $isSupervisor = in_array((int)$userId, array_map('intval', $supervisorIds), true);
+// Ethics Committee members see documents once the application has passed the
+// supervisor stage (i.e. it is, or has been, before the committee).
+$isCommittee = hasRole('ethics_committee')
+    && in_array($clearance['supervisor_approval_status'] ?? '', ['approved', 'not_required'], true);
 
-if (!$isAdmin && !$isOwner && !$isSupervisor) {
+if (!$isAdmin && !$isOwner && !$isSupervisor && !$isCommittee) {
     die("Access denied.");
 }
 

@@ -27,7 +27,7 @@ if ($cl['status'] !== 'approved') die('Letter is only available for approved app
 
 // Authorization
 $userId = $_SESSION['user_id'];
-$isAdmin = in_array('admin', $_SESSION['roles'] ?? []);
+$isAdmin = isAdmin();
 $isOwner = (int)$cl['user_id'] === (int)$userId;
 $supervisorIds = array_filter([
     $cl['supervisor_id'] ?? null,
@@ -35,7 +35,7 @@ $supervisorIds = array_filter([
     $cl['co_supervisor2_id'] ?? null,
 ]);
 $isSupervisor = in_array((int)$userId, array_map('intval', $supervisorIds), true);
-if (!$isAdmin && !$isOwner && !$isSupervisor) die('Access denied');
+if (!$isAdmin && !$isOwner && !$isSupervisor && !isEthicsReviewer()) die('Access denied');
 
 // Serial number: YEAR/MONTH/paddedID (e.g. 2026/6/058)
 $approvalTs = strtotime($cl['approval_date'] ?? 'now');

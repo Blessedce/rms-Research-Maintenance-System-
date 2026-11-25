@@ -1,6 +1,7 @@
 <?php
 require_once 'session_init.php';
 require_once 'db.php';
+require_once __DIR__ . '/auth.php';
 require_once 'Article.php';
 require_once 'Conference.php';
 require_once 'Book.php';
@@ -32,7 +33,7 @@ if (!isset($_SESSION['user_id'])) {
 }
 
 // Check if user has admin role
-$isAdmin = in_array('admin', $_SESSION['roles'] ?? []);
+$isAdmin = isAdmin();
 if (!$isAdmin) {
     $_SESSION['error'] = "Access denied. Admin privileges required.";
     header('Location: index.php');

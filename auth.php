@@ -306,8 +306,46 @@ function logAudit($conn, $action, $tableName = null, $recordId = null) {
     }
 }
 
+/**
+ * Administrator = holds the 'admin' role. The role is the single source of
+ * truth, so granting or removing it in Edit User Roles takes effect on every
+ * page (within a minute, via revalidateSessionUser). Accounts whose user_type
+ * is 'admin' were given the role by migration 20261125_002.
+ */
 function isAdmin() {
-    return ($_SESSION['user_type'] ?? null) === 'admin' || hasRole('admin');
+    return hasRole('admin');
+}
+
+/**
+ * Ethics Committee member: may review and decide ethical clearance
+ * applications without full admin rights. Admins are always included.
+ */
+function isEthicsReviewer() {
+    return isAdmin() || hasRole('ethics_committee');
+}
+
+function denyAccess($message = 'You do not have permission to view this page.') {
+    http_response_code(403);
+    $safe = htmlspecialchars($message, ENT_QUOTES, 'UTF-8');
+    die("
+        <h1>Access Denied</h1>
+        <p>{$safe}</p>
+        <a href='index.php'>Go to Dashboard</a>
+    ");
+}
+
+function requireAdmin() {
+    requireLogin();
+    if (!isAdmin()) {
+        denyAccess('Only administrators can view this page.');
+    }
+}
+
+function requireEthicsReviewer() {
+    requireLogin();
+    if (!isEthicsReviewer()) {
+        denyAccess('Only Ethics Committee members and administrators can view this page.');
+    }
 }
 
 function isStudent() {
