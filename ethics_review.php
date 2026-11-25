@@ -22,8 +22,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             throw new Exception("Invalid approval period. Choose 1, 2, 3 or 5 years.");
         }
 
-        $clearanceObj->ethicsCommitteeReview($clearanceId, $_SESSION['user_id'], $action, $comments, $expiryYears);
-        setFlashMessage("Review completed!", "success");
+        $result = $clearanceObj->ethicsCommitteeReview($clearanceId, $_SESSION['user_id'], $action, $comments, $expiryYears);
+        $outcomeLabels = ['approved' => 'APPROVED', 'revision_required' => 'SENT BACK FOR REVISIONS', 'rejected' => 'REJECTED'];
+        if ($result['decided']) {
+            setFlashMessage("Your vote completed the committee decision: the application is " . $outcomeLabels[$result['outcome']] . ". The applicant has been notified.", "success");
+        } else {
+            $t = $result['tally'];
+            setFlashMessage(
+                "Your vote was recorded. Votes so far: {$t['approved']} approve, {$t['revision_required']} revisions, {$t['rejected']} reject "
+                . "({$result['required']} of one kind needed for a decision). You can change your vote until then.",
+                "success"
+            );
+        }
         header("Location: ethics_review.php");
         exit;
     } catch (Exception $e) {
@@ -33,7 +43,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
 // Reviewers never see (or review) their own applications
 $clearances = $clearanceObj->getAllForReview($_SESSION['user_id']);
+$votesByClearance = $clearanceObj->getVotes(array_column($clearances, 'id'));
 $stats = $clearanceObj->getStatistics();
+// "Pending" = what this reviewer can act on (their own applications are hidden)
+$stats['pending'] = count($clearances);
+$currentUserId = (int)$_SESSION['user_id'];
+$decisionLabels = ['approved' => '✅ Approve', 'revision_required' => '🔄 Revisions', 'rejected' => '❌ Reject'];
 $flash = getFlashMessage();
 ?>
 <!DOCTYPE html>
@@ -94,9 +109,10 @@ $flash = getFlashMessage();
         <div class="page-header">
             <div class="page-header-icon">⚖️</div>
             <div class="page-header-text">
-                <span class="user-badge-header">🛡️ Administrator Portal</span>
+                <span class="user-badge-header"><?php echo isAdmin() ? '🛡️ Administrator Portal' : '⚖️ Ethics Committee'; ?></span>
                 <h1>Ethics Committee Review</h1>
-                <p>Review and approve ethical clearance applications</p>
+                <p>Each member votes; an application is decided when enough members agree
+                   (Expedited: 1 · Normal: 2 · Full board: 3 votes)</p>
             </div>
         </div>
 
@@ -148,6 +164,17 @@ $flash = getFlashMessage();
                             | Application #: <?php echo $cl['application_number']; ?>
                             | Submitted: <?php echo date('M d, Y', strtotime($cl['submission_date'])); ?>
                         </div>
+                        <?php
+                        $required = EthicalClearance::requiredVotes($cl['review_type'] ?? 'normal');
+                        $votes = $votesByClearance[(int)$cl['id']] ?? [];
+                        $tally = ['approved' => 0, 'revision_required' => 0, 'rejected' => 0];
+                        $myVote = null;
+                        foreach ($votes as $v) {
+                            $tally[$v['decision']]++;
+                            if ((int)$v['reviewer_id'] === $currentUserId) { $myVote = $v; }
+                        }
+                        $eligible = $clearanceObj->countEligibleReviewers($cl['user_id']);
+                        ?>
 
                         <?php
                         // BUG FIX: this used to hard-append "..." unconditionally,
@@ -194,34 +221,72 @@ $flash = getFlashMessage();
                             </div>
                         <?php endif; ?>
 
+                        <div style="background:#f8f9fb;border:1px solid #e3e6ee;padding:15px;border-radius:8px;margin:10px 0;">
+                            <strong>🗳️ Committee votes</strong>
+                            — <?php echo htmlspecialchars(EthicalClearance::reviewTypeLabel($cl['review_type'] ?? 'normal')); ?> review:
+                            <strong><?php echo $required; ?></strong> matching vote<?php echo $required > 1 ? 's' : ''; ?> needed for a decision
+                            <div style="margin:8px 0;font-size:14px;">
+                                ✅ Approve <strong><?php echo $tally['approved']; ?>/<?php echo $required; ?></strong>
+                                &nbsp;·&nbsp; 🔄 Revisions <strong><?php echo $tally['revision_required']; ?>/<?php echo $required; ?></strong>
+                                &nbsp;·&nbsp; ❌ Reject <strong><?php echo $tally['rejected']; ?>/<?php echo $required; ?></strong>
+                            </div>
+                            <?php if (empty($votes)): ?>
+                                <div style="color:#777;font-size:14px;">No votes yet.</div>
+                            <?php else: ?>
+                                <?php foreach ($votes as $v): ?>
+                                    <div style="border-top:1px solid #e3e6ee;padding:8px 0;font-size:14px;<?php echo (int)$v['reviewer_id'] === $currentUserId ? 'background:#fffbe6;' : ''; ?>">
+                                        <strong><?php echo htmlspecialchars($v['reviewer_name']); ?></strong><?php echo (int)$v['reviewer_id'] === $currentUserId ? ' (you)' : ''; ?>
+                                        — <?php echo $decisionLabels[$v['decision']]; ?>
+                                        <?php if ($v['decision'] === 'approved' && $v['expiry_years']): ?>
+                                            (<?php echo (int)$v['expiry_years']; ?> yr<?php echo (int)$v['expiry_years'] > 1 ? 's' : ''; ?>)
+                                        <?php endif; ?>
+                                        <span style="color:#888;"> · <?php echo date('M d, Y H:i', strtotime($v['updated_at'])); ?></span>
+                                        <div style="color:#444;margin-top:4px;"><?php echo nl2br(htmlspecialchars(html_entity_decode($v['comments'] ?? '', ENT_QUOTES, 'UTF-8'))); ?></div>
+                                    </div>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                            <?php if ($eligible < $required): ?>
+                                <div style="margin-top:8px;padding:8px;background:#fdecea;color:#8a1c1c;border-radius:6px;font-size:14px;">
+                                    ⚠️ Only <?php echo $eligible; ?> committee member<?php echo $eligible === 1 ? '' : 's'; ?> can vote on this application,
+                                    but it needs <?php echo $required; ?>. An administrator can add members under Users → Edit Roles → Ethics Committee.
+                                </div>
+                            <?php endif; ?>
+                        </div>
+
                         <div class="review-form">
                             <form method="POST">
                                 <input type="hidden" name="csrf_token" value="<?php echo generateCSRFToken(); ?>">
                                 <input type="hidden" name="clearance_id" value="<?php echo $cl['id']; ?>">
 
-                                <label><strong>Ethics Committee Comments:</strong></label>
-                                <textarea name="comments" required placeholder="Provide review comments..."></textarea>
+                                <?php if ($myVote): ?>
+                                    <div style="margin-bottom:8px;font-size:14px;color:#555;">
+                                        You voted <strong><?php echo $decisionLabels[$myVote['decision']]; ?></strong>.
+                                        You can change your vote until the committee reaches a decision.
+                                    </div>
+                                <?php endif; ?>
+                                <label><strong>Your comments (shown to the other members, and to the applicant once decided):</strong></label>
+                                <textarea name="comments" required placeholder="Provide review comments..."><?php echo $myVote ? htmlspecialchars(html_entity_decode($myVote['comments'] ?? '', ENT_QUOTES, 'UTF-8')) : ''; ?></textarea>
 
-                                <label><strong>Approval Period (years):</strong></label>
+                                <label><strong>Approval period if you approve (the shortest one voted is used):</strong></label>
+                                <?php $selYears = ($myVote && $myVote['expiry_years']) ? (int)$myVote['expiry_years'] : 3; ?>
                                 <select name="expiry_years">
-                                    <option value="1">1 Year</option>
-                                    <option value="2">2 Years</option>
-                                    <option value="3" selected>3 Years</option>
-                                    <option value="5">5 Years</option>
+                                    <?php foreach (EthicalClearance::EXPIRY_YEARS as $y): ?>
+                                        <option value="<?php echo $y; ?>" <?php echo $y === $selYears ? 'selected' : ''; ?>><?php echo $y; ?> Year<?php echo $y > 1 ? 's' : ''; ?></option>
+                                    <?php endforeach; ?>
                                 </select>
 
                                 <div style="margin-top: 15px;">
                                     <button type="submit" name="action" value="approved" class="btn btn-approve"
-                                        onclick="return confirm('Approve this application?')">
-                                        ✅ Approve
+                                        onclick="return confirm('Vote to approve this application?')">
+                                        ✅ Vote: Approve
                                     </button>
                                     <button type="submit" name="action" value="revision_required" class="btn btn-revise"
-                                        onclick="return confirm('Request revisions?')">
-                                        🔄 Request Revisions
+                                        onclick="return confirm('Vote to request revisions?')">
+                                        🔄 Vote: Revisions
                                     </button>
                                     <button type="submit" name="action" value="rejected" class="btn btn-reject"
-                                        onclick="return confirm('Reject this application? This action cannot be undone.')">
-                                        ❌ Reject
+                                        onclick="return confirm('Vote to reject this application?')">
+                                        ❌ Vote: Reject
                                     </button>
                                 </div>
                             </form>

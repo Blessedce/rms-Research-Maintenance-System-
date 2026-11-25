@@ -50,6 +50,23 @@ class EthicalClearance {
     public const EXPIRY_YEARS = [1, 2, 3, 5];
 
     /**
+     * Committee votes needed for a decision, by the review type the applicant
+     * chose. The same number is needed to approve, to send back for
+     * revisions, or to reject; the first outcome to reach it wins.
+     */
+    public const REQUIRED_VOTES = ['expedited' => 1, 'normal' => 2, 'full_board' => 3];
+
+    public const REVIEW_TYPE_LABELS = ['expedited' => 'Expedited', 'normal' => 'Normal', 'full_board' => 'Full board'];
+
+    public static function requiredVotes($reviewType) {
+        return self::REQUIRED_VOTES[$reviewType] ?? self::REQUIRED_VOTES['normal'];
+    }
+
+    public static function reviewTypeLabel($reviewType) {
+        return self::REVIEW_TYPE_LABELS[$reviewType] ?? self::REVIEW_TYPE_LABELS['normal'];
+    }
+
+    /**
      * SQL condition (alias `u`) for a user who may act as a supervisor:
      * an ACTIVE account that is a lecturer/admin by user_type or by role.
      */
@@ -454,6 +471,9 @@ class EthicalClearance {
             $set[] = "supervisor_approval_status = ?";
             $set[] = "supervisor_approval_date = NULL";
             $set[] = "submission_date = NOW()";
+            // Fresh round of committee votes; earlier votes are kept for the
+            // record but no longer count towards a decision.
+            $set[] = "committee_round = committee_round + 1";
             $params[] = $newStatus;
             $params[] = $newSupervisorStatus;
             $params[] = $clearanceId;
@@ -630,18 +650,32 @@ class EthicalClearance {
      * Ethics committee approval/rejection
      */
     public function ethicsCommitteeReview($clearanceId, $reviewerId, $action, $comments = '', $expiryYears = 3) {
-        if (!in_array($action, ['approved', 'rejected', 'revision_required'])) {
+        if (!in_array($action, ['approved', 'rejected', 'revision_required'], true)) {
             throw new Exception("Invalid action.");
         }
         $expiryYears = (int)$expiryYears;
-        if (!in_array($expiryYears, self::EXPIRY_YEARS, true)) {
+        if ($action === 'approved' && !in_array($expiryYears, self::EXPIRY_YEARS, true)) {
             throw new Exception("Invalid approval period.");
         }
+        $comments = trim((string)$comments);
+        if ($comments === '') {
+            throw new Exception("Please add a comment with your vote.");
+        }
+
+        $outcome = null;
+        $expiryDate = null;
+        $combinedComments = '';
+        $tally = ['approved' => 0, 'revision_required' => 0, 'rejected' => 0];
 
         try {
             $this->conn->beginTransaction();
 
-            $lock = $this->conn->prepare("SELECT user_id, status FROM {$this->table} WHERE id = ? FOR UPDATE");
+            // Lock the application so two members voting at once can't both
+            // "complete" the decision.
+            $lock = $this->conn->prepare("
+                SELECT user_id, status, supervisor_approval_status, review_type, committee_round
+                FROM {$this->table} WHERE id = ? FOR UPDATE
+            ");
             $lock->execute([$clearanceId]);
             $current = $lock->fetch(PDO::FETCH_ASSOC);
             if (!$current) {
@@ -650,66 +684,127 @@ class EthicalClearance {
             if ((int)$current['user_id'] === (int)$reviewerId) {
                 throw new Exception("You cannot review your own application.");
             }
-            $previousStatus = $current['status'];
-
-            $approvalDate = ($action === 'approved') ? date('Y-m-d H:i:s') : null;
-            $expiryDate = ($action === 'approved') ? date('Y-m-d', strtotime("+{$expiryYears} years")) : null;
-
-            $stmt = $this->conn->prepare("
-                UPDATE {$this->table}
-                SET status = ?,
-                    reviewer_id = ?,
-                    reviewer_comments = ?,
-                    ethics_review_date = NOW(),
-                    approval_date = ?,
-                    expiry_date = ?,
-                    rejection_reason = ?
-                WHERE id = ? AND user_id <> ?
-                  AND status = 'ethics_review'
-                  AND supervisor_approval_status IN ('approved', 'not_required')
+            // Only active admins / Ethics Committee members may vote (checked
+            // here too, not only on the page).
+            $roleCheck = $this->conn->prepare("
+                SELECT 1 FROM users u
+                JOIN user_roles ur ON ur.user_id = u.id
+                JOIN roles r ON r.id = ur.role_id
+                WHERE u.id = ? AND u.status = 'active' AND r.name IN ('admin', 'ethics_committee')
+                LIMIT 1
             ");
-
-            $stmt->execute([
-                $action,
-                $reviewerId,
-                $comments,
-                $approvalDate,
-                $expiryDate,
-                ($action === 'rejected' ? $comments : null),
-                $clearanceId,
-                $reviewerId
-            ]);
-
-            if ($stmt->rowCount() === 0) {
+            $roleCheck->execute([$reviewerId]);
+            if (!$roleCheck->fetchColumn()) {
+                throw new Exception("Only Ethics Committee members and administrators can vote.");
+            }
+            if ($current['status'] !== 'ethics_review'
+                || !in_array($current['supervisor_approval_status'], ['approved', 'not_required'], true)) {
                 throw new Exception("This application is no longer awaiting ethics committee review.");
             }
 
-            // Get clearance details
-            $clearance = $this->getClearanceById($clearanceId);
+            $round = (int)$current['committee_round'];
+            $required = self::requiredVotes($current['review_type']);
+            $previousStatus = $current['status'];
 
-            // Notify applicant
-            $messages = [
-                'approved' => 'Congratulations! Your ethical clearance has been approved.',
-                'rejected' => 'Your ethical clearance application has been rejected.',
-                'revision_required' => 'Your ethical clearance requires revisions before approval.'
-            ];
+            // Record (or change) this member's vote for the current round.
+            $existing = $this->conn->prepare("
+                SELECT id FROM clearance_committee_votes
+                WHERE clearance_id = ? AND reviewer_id = ? AND round = ?
+            ");
+            $existing->execute([$clearanceId, $reviewerId, $round]);
+            $voteId = $existing->fetchColumn();
+            $voteExpiry = ($action === 'approved') ? $expiryYears : null;
+            if ($voteId) {
+                $this->conn->prepare("
+                    UPDATE clearance_committee_votes
+                    SET decision = ?, comments = ?, expiry_years = ?, updated_at = NOW()
+                    WHERE id = ?
+                ")->execute([$action, $comments, $voteExpiry, $voteId]);
+            } else {
+                $this->conn->prepare("
+                    INSERT INTO clearance_committee_votes
+                        (clearance_id, reviewer_id, round, decision, comments, expiry_years)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                ")->execute([$clearanceId, $reviewerId, $round, $action, $comments, $voteExpiry]);
+            }
 
-            $this->createNotification(
-                $clearanceId,
-                $clearance['user_id'],
-                $action,
-                $messages[$action]
-            );
+            // Count this round's votes.
+            $votes = $this->getVotes([$clearanceId])[$clearanceId] ?? [];
+            $shortestApproval = null;
+            foreach ($votes as $v) {
+                if (isset($tally[$v['decision']])) {
+                    $tally[$v['decision']]++;
+                }
+                if ($v['decision'] === 'approved' && $v['expiry_years'] !== null) {
+                    $shortestApproval = $shortestApproval === null
+                        ? (int)$v['expiry_years']
+                        : min($shortestApproval, (int)$v['expiry_years']);
+                }
+            }
 
-            // Log action (history enum uses 'revision_requested', not 'ethics_revision_required')
-            $this->logReviewAction(
-                $clearanceId,
-                $reviewerId,
-                $action === 'revision_required' ? 'revision_requested' : 'ethics_' . $action,
-                $comments,
-                $previousStatus,
-                $action
-            );
+            if ($tally['approved'] >= $required) {
+                $outcome = 'approved';
+            } elseif ($tally['revision_required'] >= $required) {
+                $outcome = 'revision_required';
+            } elseif ($tally['rejected'] >= $required) {
+                $outcome = 'rejected';
+            }
+
+            if ($outcome !== null) {
+                // The applicant sees every member's comments from this round.
+                $labels = ['approved' => 'Approve', 'revision_required' => 'Revisions', 'rejected' => 'Reject'];
+                $parts = [];
+                foreach ($votes as $v) {
+                    $parts[] = $v['reviewer_name'] . ' (' . $labels[$v['decision']] . '): ' . $v['comments'];
+                }
+                $combinedComments = implode("\n\n", $parts);
+
+                $years = $shortestApproval ?? 1;
+                $approvalDate = ($outcome === 'approved') ? date('Y-m-d H:i:s') : null;
+                $expiryDate = ($outcome === 'approved') ? date('Y-m-d', strtotime("+{$years} years")) : null;
+
+                $stmt = $this->conn->prepare("
+                    UPDATE {$this->table}
+                    SET status = ?,
+                        reviewer_id = ?,
+                        reviewer_comments = ?,
+                        ethics_review_date = NOW(),
+                        approval_date = ?,
+                        expiry_date = ?,
+                        rejection_reason = ?
+                    WHERE id = ? AND status = 'ethics_review'
+                ");
+                $stmt->execute([
+                    $outcome,
+                    $reviewerId,
+                    $combinedComments,
+                    $approvalDate,
+                    $expiryDate,
+                    ($outcome === 'rejected' ? $combinedComments : null),
+                    $clearanceId,
+                ]);
+                if ($stmt->rowCount() === 0) {
+                    throw new Exception("This application is no longer awaiting ethics committee review.");
+                }
+
+                $clearance = $this->getClearanceById($clearanceId);
+
+                $messages = [
+                    'approved' => 'Congratulations! Your ethical clearance has been approved.',
+                    'rejected' => 'Your ethical clearance application has been rejected.',
+                    'revision_required' => 'Your ethical clearance requires revisions before approval.'
+                ];
+                $this->createNotification($clearanceId, $clearance['user_id'], $outcome, $messages[$outcome]);
+
+                $this->logReviewAction(
+                    $clearanceId,
+                    $reviewerId,
+                    $outcome === 'revision_required' ? 'revision_requested' : 'ethics_' . $outcome,
+                    $combinedComments,
+                    $previousStatus,
+                    $outcome
+                );
+            }
 
             $this->conn->commit();
         } catch (Throwable $e) {
@@ -722,32 +817,85 @@ class EthicalClearance {
             throw $e;
         }
 
-        // ===== EMAIL NOTIFICATIONS (after commit; never fail the review) =====
-        try {
-            $applicantEmail = $clearance['student_email'] ?? $clearance['investigator_email'] ?? null;
-            $applicantName  = $clearance['applicant_name'] ?? $clearance['investigator_name'] ?? 'Applicant';
-            if (empty($applicantEmail)) {
-                $u = $this->conn->prepare("SELECT email, COALESCE(full_name, username) AS name FROM users WHERE id = ?");
-                $u->execute([$clearance['user_id']]);
-                if ($row = $u->fetch(PDO::FETCH_ASSOC)) { $applicantEmail = $row['email']; $applicantName = $row['name']; }
-            }
-            $appNum = $clearance['application_number'] ?? '';
-            $title  = $clearance['research_title'] ?? '';
-
-            if ($applicantEmail) {
-                if ($action === 'approved') {
-                    sendClearanceApprovalNotification($applicantEmail, $applicantName, $appNum, $title, $expiryDate);
-                } elseif ($action === 'revision_required') {
-                    sendClearanceRevisionRequest($applicantEmail, $applicantName, $appNum, $title, $comments);
-                } else {
-                    sendClearanceRejectionNotification($applicantEmail, $applicantName, $appNum, $title, $comments);
+        // ===== EMAIL NOTIFICATIONS (only when a decision is reached; never fail the vote) =====
+        if ($outcome !== null) {
+            try {
+                $applicantEmail = $clearance['student_email'] ?? $clearance['investigator_email'] ?? null;
+                $applicantName  = $clearance['applicant_name'] ?? $clearance['investigator_name'] ?? 'Applicant';
+                if (empty($applicantEmail)) {
+                    $u = $this->conn->prepare("SELECT email, COALESCE(full_name, username) AS name FROM users WHERE id = ?");
+                    $u->execute([$clearance['user_id']]);
+                    if ($row = $u->fetch(PDO::FETCH_ASSOC)) { $applicantEmail = $row['email']; $applicantName = $row['name']; }
                 }
+                $appNum = $clearance['application_number'] ?? '';
+                $title  = $clearance['research_title'] ?? '';
+
+                if ($applicantEmail) {
+                    if ($outcome === 'approved') {
+                        sendClearanceApprovalNotification($applicantEmail, $applicantName, $appNum, $title, $expiryDate);
+                    } elseif ($outcome === 'revision_required') {
+                        sendClearanceRevisionRequest($applicantEmail, $applicantName, $appNum, $title, $combinedComments);
+                    } else {
+                        sendClearanceRejectionNotification($applicantEmail, $applicantName, $appNum, $title, $combinedComments);
+                    }
+                }
+            } catch (Throwable $e) {
+                error_log("Ethics review email failed: " . $e->getMessage());
             }
-        } catch (Throwable $e) {
-            error_log("Ethics review email failed: " . $e->getMessage());
         }
 
-        return true;
+        return [
+            'decided'  => $outcome !== null,
+            'outcome'  => $outcome,
+            'tally'    => $tally,
+            'required' => $required,
+        ];
+    }
+
+    /**
+     * Committee votes for the CURRENT round of each application, keyed by
+     * clearance id: [id => [ [reviewer_id, reviewer_name, decision, comments,
+     * expiry_years, updated_at], ... ], ...]
+     */
+    public function getVotes(array $clearanceIds) {
+        $clearanceIds = array_values(array_unique(array_map('intval', $clearanceIds)));
+        if (empty($clearanceIds)) {
+            return [];
+        }
+        $placeholders = implode(',', array_fill(0, count($clearanceIds), '?'));
+        $stmt = $this->conn->prepare("
+            SELECT v.clearance_id, v.reviewer_id, v.decision, v.comments, v.expiry_years, v.updated_at,
+                   COALESCE(NULLIF(u.full_name, ''), u.username) AS reviewer_name
+            FROM clearance_committee_votes v
+            JOIN {$this->table} ec ON ec.id = v.clearance_id AND v.round = ec.committee_round
+            JOIN users u ON u.id = v.reviewer_id
+            WHERE v.clearance_id IN ({$placeholders})
+            ORDER BY v.updated_at ASC
+        ");
+        $stmt->execute($clearanceIds);
+        $byClearance = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $byClearance[(int)$row['clearance_id']][] = $row;
+        }
+        return $byClearance;
+    }
+
+    /**
+     * How many active people can vote on applications: admins and Ethics
+     * Committee members, not counting $excludeUserId (the applicant).
+     */
+    public function countEligibleReviewers($excludeUserId = 0) {
+        $stmt = $this->conn->prepare("
+            SELECT COUNT(DISTINCT u.id)
+            FROM users u
+            JOIN user_roles ur ON ur.user_id = u.id
+            JOIN roles r ON r.id = ur.role_id
+            WHERE r.name IN ('admin', 'ethics_committee')
+              AND u.status = 'active'
+              AND u.id <> ?
+        ");
+        $stmt->execute([(int)$excludeUserId]);
+        return (int)$stmt->fetchColumn();
     }
 
     /**
