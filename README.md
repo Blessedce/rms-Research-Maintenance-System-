@@ -11,6 +11,16 @@ GitHub (main) ──► server checks every 2 min ──► new release built & 
                                                      └► fails after switch? switched straight back
 ```
 
+### Where the code lives
+| Repository | Role |
+|---|---|
+| **[O-OTA-Consulting-Ltd/rms](https://github.com/O-OTA-Consulting-Ltd/rms)** | **Main copy.** The live server deploys from here; push and open pull requests here. |
+| [UnrealLogic/rms](https://github.com/UnrealLogic/rms) | Automatic backup copy, updated within a minute of every change to `main` by the *Mirror to UnrealLogic* workflow. **Don't push to it directly.** |
+
+When staff change, give the newcomer access to `O-OTA-Consulting-Ltd/rms`
+(Settings → Collaborators and teams) and remove the leaver. Nothing on the
+server changes: it uses a read-only deploy key, not anyone's personal login.
+
 ---
 
 ## Everyday use
@@ -93,12 +103,12 @@ GitHub → *Raw* and paste it into a file), then run:
 
 ```bash
 sudo bash install.sh \
-  --repo git@github.com:OWNER/REPO.git \
+  --repo git@github.com:O-OTA-Consulting-Ltd/rms.git \
   --app-url https://<the site's public address>
 ```
 
 If the campus firewall blocks outbound SSH (port 22), use
-`--repo ssh://git@ssh.github.com:443/OWNER/REPO.git`.
+`--repo ssh://git@ssh.github.com:443/O-OTA-Consulting-Ltd/rms.git`.
 
 The script will:
 1. check prerequisites and `/etc/rms/.env` (copies it from `/var/www/html/.env` if needed);
@@ -137,7 +147,7 @@ Ubuntu defaults):
 ## Local development (XAMPP or similar)
 
 ```bash
-git clone git@github.com:OWNER/REPO.git rms && cd rms
+git clone git@github.com:O-OTA-Consulting-Ltd/rms.git rms && cd rms
 cp .env.example .env        # fill in your local DB; leave RMS_DATA_DIR unset
 mysql journal_platform < database/schema.sql
 for f in database/migrations/*.sql; do mysql journal_platform < "$f"; done

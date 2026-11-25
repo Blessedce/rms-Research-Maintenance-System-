@@ -1,0 +1,61 @@
+name: Mirror to UnrealLogic
+
+# O-OTA-Consulting-Ltd/rms is the main repository (the server deploys from it).
+# Every push to its main branch, and every tag, is copied to UnrealLogic/rms
+# so both accounts always hold the same code.
+#
+# Setup (once): a deploy key with WRITE access on UnrealLogic/rms, whose
+# private half is stored here as the Actions secret MIRROR_SSH_KEY.
+# Until that secret exists this job just skips with a warning.
+#
+# The copy is never forced: if someone pushes to UnrealLogic/rms directly and
+# the two drift apart, this job fails (red X) instead of overwriting their work.
+
+on:
+  push:
+    branches: [main]
+    tags: ["*"]
+  workflow_dispatch:
+
+concurrency:
+  group: mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    # The same file exists in the UnrealLogic copy; only run in the main repo.
+    if: github.repository == 'O-OTA-Consulting-Ltd/rms'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check mirror key
+        id: key
+        env:
+          MIRROR_SSH_KEY: ${{ secrets.MIRROR_SSH_KEY }}
+        run: |
+          if [ -z "$MIRROR_SSH_KEY" ]; then
+            echo "::warning::MIRROR_SSH_KEY secret is not set - skipping the copy to UnrealLogic/rms"
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.ok == 'true'
+        with:
+          fetch-depth: 0
+
+      - name: Push main and tags to UnrealLogic/rms
+        if: steps.key.outputs.ok == 'true'
+        env:
+          MIRROR_SSH_KEY: ${{ secrets.MIRROR_SSH_KEY }}
+        run: |
+          set -e
+          mkdir -p ~/.ssh
+          printf '%s\n' "$MIRROR_SSH_KEY" > ~/.ssh/mirror_key
+          chmod 600 ~/.ssh/mirror_key
+          ssh-keyscan -t ed25519,rsa github.com >> ~/.ssh/known_hosts 2>/dev/null
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/mirror_key -o IdentitiesOnly=yes"
+          git fetch --quiet --tags origin '+refs/heads/main:refs/remotes/origin/main'
+          git push git@github.com:UnrealLogic/rms.git refs/remotes/origin/main:refs/heads/main
+          git push git@github.com:UnrealLogic/rms.git --tags
+          echo "UnrealLogic/rms is up to date with O-OTA-Consulting-Ltd/rms ($(git rev-parse --short origin/main))"
