@@ -164,6 +164,7 @@ if (empty($_SESSION['csrf_token'])) {
 		<li><a href="users.php">Manage Users</a></li>
 		<li><a href="ethics_review.php">Ethics Review</a></li>
 		<li><a href="analytics.php">Analytics</a></li>
+		<li><a href="letter_signatories.php">Letter Signatories</a></li>
                 <li><a href="logout.php" style="color: var(--danger-color);">Logout</a></li>
             </ul>
         </div>

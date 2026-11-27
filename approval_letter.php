@@ -2,13 +2,36 @@
 /**
  * Ethical Approval Letter — ZCAS University
  * Renders the official approval letter (print to PDF via browser)
- * Access: applicant, their supervisor/co-supervisors, or admin
+ * Access: applicant, their supervisor/co-supervisors, ethics reviewers, or admin.
+ * Signed by whoever was Director on the approval date (letter_signatories).
+ * Admins can preview a sample letter for any signatory: ?preview_signatory=ID
  */
 require_once 'session_init.php';
 require_once 'db.php';
 require_once 'auth.php';
+require_once 'LetterSignatory.php';
 
 requireLogin();
+
+$signatories = new LetterSignatory($conn);
+$previewId = (int)($_GET['preview_signatory'] ?? 0);
+
+if ($previewId) {
+    // ---- Admin preview with sample data (no real application) ----
+    requireAdmin();
+    $signatory = $signatories->find($previewId);
+    if (!$signatory) die('Signatory not found');
+    $sampleDate = max(date('Y-m-d'), $signatory['effective_from']);
+    $cl = [
+        'id' => 0, 'user_id' => 0, 'user_type' => 'student', 'student_id' => '202400000',
+        'applicant_name' => 'Sample Researcher', 'investigator_name' => null,
+        'research_title' => 'Sample research title (preview only)',
+        'approval_date' => $sampleDate . ' 09:00:00',
+        'expiry_date' => date('Y-m-d', strtotime($sampleDate . ' +1 year')),
+    ];
+    $isPreview = true;
+} else {
+    $isPreview = false;
 
 $clearanceId = (int)($_GET['id'] ?? 0);
 if (!$clearanceId) die('Invalid request');
@@ -37,9 +60,13 @@ $supervisorIds = array_filter([
 $isSupervisor = in_array((int)$userId, array_map('intval', $supervisorIds), true);
 if (!$isAdmin && !$isOwner && !$isSupervisor && !isEthicsReviewer()) die('Access denied');
 
+    // Whoever was Director on the approval date signs the letter.
+    $signatory = $signatories->forDate($cl['approval_date'] ?? date('Y-m-d'));
+}
+
 // Serial number: YEAR/MONTH/paddedID (e.g. 2026/6/058)
 $approvalTs = strtotime($cl['approval_date'] ?? 'now');
-$serial = date('Y/n/', $approvalTs) . str_pad($cl['id'], 3, '0', STR_PAD_LEFT);
+$serial = $isPreview ? 'PREVIEW' : date('Y/n/', $approvalTs) . str_pad($cl['id'], 3, '0', STR_PAD_LEFT);
 
 // Validity period, in words as on the official template ("One Year")
 $expiryTs = !empty($cl['expiry_date']) ? strtotime($cl['expiry_date']) : strtotime('+1 year', $approvalTs);
@@ -55,10 +82,11 @@ $applicantName = $cl['user_type'] === 'lecturer'
     ? ($cl['investigator_name'] ?: $cl['applicant_name'])
     : $cl['applicant_name'];
 
-// Signatory: set in /etc/rms/.env when the Director changes; no code change needed.
-$signatoryName  = env('LETTER_SIGNATORY_NAME', 'Prof. Dewin Sikalumbi');
-$signatoryTitle = env('LETTER_SIGNATORY_TITLE', 'Director - Research and Innovation');
-$signatureImage = env('LETTER_SIGNATURE_IMAGE', 'assets/letter/director-signature.jpeg');
+// Signatory (managed by admins under Admin -> Letter signatories)
+$signatoryName    = $signatory['name']    ?? 'Director';
+$signatoryTitle   = $signatory['title']   ?? 'Director - Research and Innovation';
+$signatoryClosing = $signatory['closing'] ?? 'Regards,';
+$signatureImage   = $signatory ? LetterSignatory::signatureUrl($signatory) : null;
 
 /** Text is stored HTML-encoded by sanitizeInput(); decode once, then escape. */
 function lt($value) {
@@ -78,6 +106,10 @@ $logo = 'img/zcasu-logo__1_-removebg-preview.png';
         <a href="javascript:history.back()" class="btn btn-back">← Back</a>
         <button class="btn btn-print" onclick="window.print()">🖨️ Print / Save as PDF</button>
     </div>
+    <?php if ($isPreview): ?>
+        <div class="preview-banner">PREVIEW with sample data. Signed by <?php echo htmlspecialchars($signatoryName); ?>,
+            effective from <?php echo htmlspecialchars(date('j F Y', strtotime($signatory['effective_from']))); ?>.</div>
+    <?php endif; ?>
 
     <div class="letter">
         <img class="watermark" src="<?php echo $logo; ?>" alt="" aria-hidden="true" onerror="this.style.display='none'">
@@ -126,8 +158,12 @@ $logo = 'img/zcasu-logo__1_-removebg-preview.png';
                work activities may continue after the expiry date, unless this approval is renewed.</p>
 
             <div class="signature">
-                <p class="regards">Regards,</p>
-                <img class="sig-image" src="<?php echo htmlspecialchars($signatureImage); ?>" alt="Signature" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'sig-line'}))">
+                <p class="regards"><?php echo htmlspecialchars($signatoryClosing); ?></p>
+                <?php if ($signatureImage): ?>
+                    <img class="sig-image" src="<?php echo htmlspecialchars($signatureImage); ?>" alt="Signature" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'sig-line'}))">
+                <?php else: ?>
+                    <div class="sig-line"></div>
+                <?php endif; ?>
                 <div class="signatory"><?php echo htmlspecialchars($signatoryName); ?></div>
                 <div class="signatory"><?php echo htmlspecialchars($signatoryTitle); ?></div>
             </div>
