@@ -41,17 +41,30 @@ if (!$isAdmin && !$isOwner && !$isSupervisor && !isEthicsReviewer()) die('Access
 $approvalTs = strtotime($cl['approval_date'] ?? 'now');
 $serial = date('Y/n/', $approvalTs) . str_pad($cl['id'], 3, '0', STR_PAD_LEFT);
 
-// Validity period
-$approvalDateStr = date('jS F Y', $approvalTs);
+// Validity period, in words as on the official template ("One Year")
 $expiryTs = !empty($cl['expiry_date']) ? strtotime($cl['expiry_date']) : strtotime('+1 year', $approvalTs);
-$years = max(1, round(($expiryTs - $approvalTs) / (365 * 86400)));
-$periodLabel = $years == 1 ? 'One Year' : $years . ' Years';
+$years = (int)max(1, round(($expiryTs - $approvalTs) / (365.25 * 86400)));
+$yearWords = [1 => 'One Year', 2 => 'Two Years', 3 => 'Three Years', 4 => 'Four Years', 5 => 'Five Years'];
+$periodLabel = $yearWords[$years] ?? ($years . ' Years');
+// "2nd June 2026" with the ordinal as superscript
+$approvalDateHtml = date('j', $approvalTs) . '<sup>' . date('S', $approvalTs) . '</sup> ' . date('F Y', $approvalTs);
 
 // Applicant ID: student_id or user id
 $applicantId = $cl['student_id'] ?: ('U' . $cl['user_id']);
 $applicantName = $cl['user_type'] === 'lecturer'
-    ? ($cl['investigator_name'] ?? $cl['applicant_name'])
+    ? ($cl['investigator_name'] ?: $cl['applicant_name'])
     : $cl['applicant_name'];
+
+// Signatory: set in /etc/rms/.env when the Director changes; no code change needed.
+$signatoryName  = env('LETTER_SIGNATORY_NAME', 'Prof. Dewin Sikalumbi');
+$signatoryTitle = env('LETTER_SIGNATORY_TITLE', 'Director - Research and Innovation');
+$signatureImage = env('LETTER_SIGNATURE_IMAGE', 'assets/letter/director-signature.jpeg');
+
+/** Text is stored HTML-encoded by sanitizeInput(); decode once, then escape. */
+function lt($value) {
+    return htmlspecialchars(html_entity_decode((string)$value, ENT_QUOTES | ENT_HTML5, 'UTF-8'), ENT_QUOTES, 'UTF-8');
+}
+$logo = 'img/zcasu-logo__1_-removebg-preview.png';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -67,53 +80,63 @@ $applicantName = $cl['user_type'] === 'lecturer'
     </div>
 
     <div class="letter">
-        <div class="letterhead">
-            <img src="img/zcasu-logo__1_-removebg-preview.png" alt="ZCAS University" onerror="this.style.display='none'">
-            <h1>ZCAS UNIVERSITY</h1>
-            <p>Directorate of Research and Innovation — Ethics Review Committee</p>
-        </div>
+        <img class="watermark" src="<?php echo $logo; ?>" alt="" aria-hidden="true" onerror="this.style.display='none'">
 
-        <div class="serial">Serial no: <strong><?php echo htmlspecialchars($serial); ?></strong></div>
+        <header class="letterhead">
+            <img class="crest" src="<?php echo $logo; ?>" alt="ZCAS University crest" onerror="this.style.visibility='hidden'">
+            <div class="university">ZCAS University</div>
+            <address class="contact">
+                Office of the Director<br>
+                Research and Innovation<br>
+                P.O Box 35243, Lusaka.<br>
+                Email: ethics@zcasu.edu.zm<br>
+                Website: www.zcasu.edu.zm<br>
+                Phone: +260 979 024363
+            </address>
+        </header>
+        <div class="letterhead-rule"></div>
 
-        <div class="doc-title">ETHICAL APPROVAL</div>
+        <main class="letter-body">
+            <div class="serial">Serial no: <?php echo htmlspecialchars($serial); ?></div>
 
-        <div class="meta">
-            <div><strong>Researcher's name:</strong> <?php echo htmlspecialchars($applicantName); ?>
-                 &nbsp;&nbsp;&nbsp;<strong style="min-width:auto;">ID:</strong> <?php echo htmlspecialchars($applicantId); ?></div>
-            <div><strong>Title of research:</strong> <?php echo htmlspecialchars($cl['research_title']); ?></div>
-        </div>
+            <div class="doc-title">ETHICAL APPROVAL</div>
 
-        <p class="body-text">Dear Sir/Madam,</p>
+            <div class="meta">
+                <div class="meta-line">
+                    <span><strong>Researcher’s name:</strong> <strong><?php echo lt($applicantName); ?></strong></span>
+                    <span><strong>ID:</strong> <strong><?php echo lt($applicantId); ?></strong></span>
+                </div>
+                <div><strong>Title of research: <?php echo lt($cl['research_title']); ?></strong></div>
+            </div>
 
-        <p class="body-text">
-            Thank you for applying for research ethics clearance by ZCAS University Ethics Review
-            Committee for the above-mentioned research title.
-        </p>
+            <p>Dear Sir/Madam,</p>
 
-        <p class="body-text">
-            Your application has been approved. You should ensure that the research project adheres
-            to the ZCAS University Ethics Policy and applicable national legislation (NHRA), the
-            professional code of conduct relevant to your specific field of study and adhere to the
-            professional ethics of the institution. Uphold ethics in data collection, processing and
-            ensure that the participants are protected.
-        </p>
+            <p>Thank you for applying for research ethics clearance by ZCAS University Ethics Review
+               Committee for the above-mentioned research title.</p>
 
-        <p class="body-text">
-            This ethics approval is granted for the period of <strong><?php echo $periodLabel; ?></strong>
-            from <strong><?php echo $approvalDateStr; ?></strong> and on condition that the researcher
-            will conduct the study according to the methods and procedures set out in the approved
-            proposal. No field work activities may continue after the expiry date
-            (<strong><?php echo date('jS F Y', $expiryTs); ?></strong>), unless this approval is renewed.
-        </p>
+            <p>Your application has been approved. You should ensure that the research project adheres
+               to the ZCAS University Ethics Policy and applicable national legislation (NHRA), the
+               professional code of conduct relevant to your specific field of study and adhere to the
+               professional ethics of the institution. Uphold ethics in data collection, processing and
+               ensure that the participants are protected.</p>
 
-        <div class="signature">
-            <p>Regards,</p>
-            <div class="sig-line"></div>
-            <div class="name">Prof. Dewin Sikalumbi</div>
-            <div>Director – Research and Innovation</div>
-        </div>
+            <p>This ethics approval is granted for the period of <strong><?php echo $periodLabel; ?></strong>
+               from <?php echo $approvalDateHtml; ?> and on condition that the researcher will conduct the
+               study according to the methods and procedures set out in the approved proposal. No field
+               work activities may continue after the expiry date, unless this approval is renewed.</p>
 
-        <div class="stamp-area">OFFICIAL<br>STAMP</div>
+            <div class="signature">
+                <p class="regards">Regards,</p>
+                <img class="sig-image" src="<?php echo htmlspecialchars($signatureImage); ?>" alt="Signature" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'sig-line'}))">
+                <div class="signatory"><?php echo htmlspecialchars($signatoryName); ?></div>
+                <div class="signatory"><?php echo htmlspecialchars($signatoryTitle); ?></div>
+            </div>
+        </main>
+
+        <footer class="letter-footer">
+            <div class="footer-rule"></div>
+            <div class="footer-band">Producing Future Fit Leaders</div>
+        </footer>
     </div>
 </body>
 </html>

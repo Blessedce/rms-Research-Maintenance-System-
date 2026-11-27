@@ -1,41 +1,129 @@
 /**
- * approval_letter.php — the printable official approval certificate.
- * Deliberately standalone: this is a literal printed document, not an
- * app screen, so it does NOT use the shared design tokens from style.css
- * and instead hardcodes the brand's navy (#2E164E) and gold (#E4A024)
- * directly, with "Bookman Old Style" as the brand's specified print
- * typeface. Do not link style.css or any other shared CSS file on this
- * page — it would pull in the app's reset/base rules this document
- * doesn't want.
+ * approval_letter.php — the printable official Ethical Approval letter.
+ * Laid out to match the Directorate's Word template (approvalTemplate001.docx):
+ * US Letter page, 1in side margins, Times New Roman 14pt body, letterhead with
+ * crest / "ZCAS University" / contact block, faint crest watermark, signature
+ * image, and the gold "Producing Future Fit Leaders" footer band.
+ *
+ * Deliberately standalone: this is a printed document, not an app screen, so
+ * it does NOT use style.css or the shared design tokens. Sizes are in inches /
+ * points so the printed letter (or "Save as PDF") matches the template.
  */
-* { margin:0; padding:0; box-sizing:border-box; }
-body { font-family: 'Bookman Old Style', Georgia, serif; background:#e9ecef; padding:30px 15px; }
-.toolbar { max-width:800px; margin:0 auto 20px; display:flex; gap:12px; justify-content:flex-end; }
-.btn { padding:12px 24px; border:none; border-radius:8px; font-weight:700; cursor:pointer; font-family:'Segoe UI',sans-serif; font-size:14px; text-decoration:none; }
-.btn-print { background:#2E164E; color:white; }
-.btn-back { background:#6c757d; color:white; }
-.letter {
-    max-width:800px; margin:0 auto; background:white; padding:60px 70px;
-    box-shadow:0 10px 40px rgba(0,0,0,0.15); min-height:1000px; position:relative;
+@page { size: letter; margin: 0; }
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+    background: #e9ecef;
+    padding: 30px 15px;
+    font-family: 'Times New Roman', Times, serif;
+    color: #000;
 }
-.letterhead { text-align:center; border-bottom:3px double #2E164E; padding-bottom:18px; margin-bottom:25px; }
-.letterhead img { height:75px; margin-bottom:8px; }
-.letterhead h1 { color:#2E164E; font-size:24px; letter-spacing:1px; }
-.letterhead p { color:#E4A024; font-size:12px; margin-top:4px; font-style:italic; }
-.serial { text-align:right; font-size:14px; margin-bottom:20px; }
-.doc-title { text-align:center; font-size:19px; font-weight:bold; letter-spacing:2px; text-decoration:underline; color:#2E164E; margin:25px 0; }
-.meta { margin:20px 0; font-size:15px; line-height:2; }
-.meta strong { display:inline-block; min-width:170px; }
-.body-text { font-size:15px; line-height:1.8; text-align:justify; margin:14px 0; }
-.signature { margin-top:60px; font-size:15px; }
-.signature .name { font-weight:bold; margin-top:50px; }
-.sig-line { width:250px; border-top:1px solid #333; margin-top:55px; margin-bottom:6px; }
-.stamp-area { position:absolute; right:80px; bottom:180px; width:140px; height:140px;
-    border:2px dashed #ccc; border-radius:50%; display:flex; align-items:center;
-    justify-content:center; color:#bbb; font-size:11px; font-family:'Segoe UI',sans-serif; text-align:center; }
+
+/* ---- Screen-only toolbar ---- */
+.toolbar { max-width: 8.5in; margin: 0 auto 20px; display: flex; gap: 12px; justify-content: flex-end; }
+.btn { padding: 12px 24px; border: none; border-radius: 8px; font-weight: 700; cursor: pointer;
+       font-family: 'Segoe UI', Arial, sans-serif; font-size: 14px; text-decoration: none; }
+.btn-print { background: #2E164E; color: #fff; }
+.btn-back  { background: #6c757d; color: #fff; }
+
+/* ---- The page ---- */
+.letter {
+    position: relative;
+    width: 8.5in;
+    min-height: 11in;
+    margin: 0 auto;
+    background: #fff;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
+    padding: 0.45in 1in 1.15in;          /* bottom leaves room for the footer band */
+    overflow: hidden;
+}
+
+/* Faint crest behind the text, as in the template */
+.watermark {
+    position: absolute;
+    left: 50%;
+    top: 52%;
+    width: 5.2in;
+    transform: translate(-50%, -50%);
+    opacity: 0.07;
+    pointer-events: none;
+    z-index: 0;
+}
+.letterhead, .letterhead-rule, .letter-body, .letter-footer { position: relative; z-index: 1; }
+
+/* ---- Letterhead ---- */
+.letterhead {
+    display: grid;
+    grid-template-columns: 0.95in 1fr auto;
+    align-items: center;
+    column-gap: 0.25in;
+    margin-left: -0.45in;                  /* template's letterhead sits wider than the body text */
+    margin-right: -0.45in;
+}
+.crest { width: 0.8in; height: auto; display: block; }
+.university {
+    font-family: Arial, Helvetica, sans-serif;
+    font-weight: 700;
+    font-size: 22pt;
+    letter-spacing: 0.06em;
+    color: #1F2A6B;
+    text-align: center;
+    white-space: nowrap;
+}
+.contact {
+    font-family: Arial, Helvetica, sans-serif;
+    font-style: normal;
+    font-size: 7.5pt;
+    line-height: 1.45;
+    color: #2E63B8;
+}
+.letterhead-rule {
+    border-bottom: 1px solid #E4A024;
+    margin: 0.18in -0.45in 0.25in;
+}
+
+/* ---- Body ---- */
+.letter-body { font-size: 14pt; line-height: 1.55; }
+.letter-body p { margin: 0 0 0.11in; text-align: justify; }
+.serial { text-align: right; font-weight: 700; font-size: 11pt; margin-bottom: 0.12in; }
+.doc-title { font-weight: 700; font-size: 11pt; margin-bottom: 0.08in; }
+.meta { margin-bottom: 0.1in; }
+.meta-line { display: flex; gap: 0.6in; flex-wrap: wrap; }
+sup { font-size: 0.62em; line-height: 0; }
+
+/* ---- Signature ---- */
+.signature { margin-top: 0.06in; font-family: Arial, Helvetica, sans-serif; }
+.regards { font-size: 12pt; text-align: left !important; margin-bottom: 0.06in !important; }
+.sig-image { display: block; width: 0.91in; height: auto; margin: 0.02in 0 0.08in; }
+.sig-line { width: 2in; border-top: 1px solid #333; margin: 0.45in 0 0.08in; }
+.signatory { font-weight: 700; font-size: 10.5pt; line-height: 1.7; }
+
+/* ---- Footer band ---- */
+.letter-footer {
+    position: absolute;
+    left: 0.6in;
+    right: 0.6in;
+    bottom: 0.5in;
+}
+.footer-rule { border-top: 1px solid #E4A024; margin-bottom: 0.08in; margin-left: -0.35in; margin-right: -0.35in; }
+.footer-band {
+    background: #FFC000;
+    color: #6A2C91;
+    text-align: center;
+    font-family: Arial, Helvetica, sans-serif;
+    font-weight: 700;
+    font-style: italic;
+    font-size: 9.5pt;
+    padding: 2px 0;
+    margin: 0 0.4in;
+}
+
+/* ---- Print ---- */
 @media print {
-    body { background:white; padding:0; }
-    .toolbar { display:none; }
-    .letter { box-shadow:none; padding:40px 50px; max-width:100%; }
-    .stamp-area { border-color:#eee; color:#eee; }
+    body { background: #fff; padding: 0; }
+    .toolbar { display: none; }
+    .letter { box-shadow: none; margin: 0; height: 11in; }
+    /* Keep the gold band and faint crest when printing */
+    .letter, .footer-band, .watermark { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
