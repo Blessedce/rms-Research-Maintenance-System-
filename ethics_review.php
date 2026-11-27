@@ -151,9 +151,9 @@ $flash = getFlashMessage();
                 </div>
             <?php else: ?>
                 <?php foreach ($clearances as $cl): ?>
-                    <div class="clearance-card">
+                    <div class="clearance-card" id="clearance-<?php echo (int)$cl['id']; ?>">
                         <div class="card-title">
-                            <?php echo htmlspecialchars($cl['research_title']); ?>
+                            <?php echo htmlspecialchars(html_entity_decode($cl['research_title'] ?? '', ENT_QUOTES | ENT_HTML5, 'UTF-8')); ?>
                             <span class="badge badge-<?php echo $cl['user_type']; ?>">
                                 <?php echo ucfirst($cl['user_type']); ?>
                             </span>
@@ -184,13 +184,23 @@ $flash = getFlashMessage();
                         // mb_ equivalents so a multi-byte character (e.g. an
                         // emoji or accented letter) straddling the 300-byte cut
                         // point doesn't get sliced in half into mojibake.
-                        $summaryText = $cl['research_summary'] ?? '';
+                        // Stored HTML-encoded by sanitizeInput(): decode once so it isn't escaped twice below.
+                        $summaryText = html_entity_decode($cl['research_summary'] ?? '', ENT_QUOTES | ENT_HTML5, 'UTF-8');
                         $summaryTruncated = mb_strlen($summaryText) > 300;
                         $summaryPreview = $summaryTruncated ? mb_substr($summaryText, 0, 300) : $summaryText;
                         ?>
                         <div style="color:#555;line-height:1.6;margin:15px 0;">
                             <strong>Research Summary:</strong><br>
                             <?php echo nl2br(htmlspecialchars($summaryPreview)); ?><?php echo $summaryTruncated ? '...' : ''; ?>
+                            <?php if ($summaryTruncated): ?>
+                                <a href="view_clearance.php?id=<?php echo (int)$cl['id']; ?>">Read the full summary</a>
+                            <?php endif; ?>
+                        </div>
+                        <div style="margin:-5px 0 12px;">
+                            <a href="view_clearance.php?id=<?php echo (int)$cl['id']; ?>"
+                               style="display:inline-block;padding:8px 16px;background:var(--zcas-navy, #1b2a4a);color:#fff;border-radius:6px;text-decoration:none;font-size:13px;font-weight:600;">
+                                📄 View full application
+                            </a>
                         </div>
 
                         <!-- Attachments for review -->
@@ -217,7 +227,7 @@ $flash = getFlashMessage();
                         <?php if ($cl['user_type'] === 'student' && $cl['supervisor_comments']): ?>
                             <div style="background:white;padding:15px;border-radius:8px;margin:10px 0;">
                                 <strong>Supervisor Comments:</strong><br>
-                                <?php echo nl2br(htmlspecialchars($cl['supervisor_comments'])); ?>
+                                <?php echo nl2br(htmlspecialchars(html_entity_decode($cl['supervisor_comments'] ?? '', ENT_QUOTES | ENT_HTML5, 'UTF-8'))); ?>
                             </div>
                         <?php endif; ?>
 

@@ -38,7 +38,12 @@ try {
     $conn = new PDO($dsn, DB_USER, DB_PASS, $options);
 
     // Set timezone
-    $conn->exec("SET time_zone = '+00:00'");
+    // Use the same clock as PHP (the server's time zone, e.g. Lusaka +02:00).
+    // This used to be '+00:00' (UTC) while PHP formats dates in local time,
+    // so every time the app displayed was 2 hours early. TIMESTAMP columns
+    // (created_at, updated_at, action_date, ...) convert automatically, so
+    // existing ones now show correctly too.
+    $conn->exec("SET time_zone = '" . date('P') . "'");
 
 } catch (PDOException $e) {
     // Always log the real error server-side.

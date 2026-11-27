@@ -865,10 +865,10 @@ class EthicalClearance {
         $placeholders = implode(',', array_fill(0, count($clearanceIds), '?'));
         $stmt = $this->conn->prepare("
             SELECT v.clearance_id, v.reviewer_id, v.decision, v.comments, v.expiry_years, v.updated_at,
-                   COALESCE(NULLIF(u.full_name, ''), u.username) AS reviewer_name
+                   COALESCE(NULLIF(u.full_name, ''), u.username, 'Former member') AS reviewer_name
             FROM clearance_committee_votes v
             JOIN {$this->table} ec ON ec.id = v.clearance_id AND v.round = ec.committee_round
-            JOIN users u ON u.id = v.reviewer_id
+            LEFT JOIN users u ON u.id = v.reviewer_id
             WHERE v.clearance_id IN ({$placeholders})
             ORDER BY v.updated_at ASC
         ");
@@ -990,6 +990,64 @@ class EthicalClearance {
         } catch (PDOException $e) {
             throw new Exception("Error fetching clearance: " . $e->getMessage());
         }
+    }
+
+    /**
+     * Everything about one application for the "View full application" page,
+     * with readable names for the applicant, supervisor and co-supervisors.
+     */
+    public function getFullDetails($id) {
+        $stmt = $this->conn->prepare("
+            SELECT ec.*,
+                COALESCE(NULLIF(u.full_name, ''), u.username) AS applicant_display_name,
+                u.email AS applicant_account_email,
+                COALESCE(NULLIF(s.full_name, ''), s.username)   AS supervisor_display_name,
+                s.email AS supervisor_account_email,
+                COALESCE(NULLIF(c1.full_name, ''), c1.username) AS co_supervisor1_display_name,
+                COALESCE(NULLIF(c2.full_name, ''), c2.username) AS co_supervisor2_display_name,
+                COALESCE(NULLIF(r.full_name, ''), r.username)   AS reviewer_display_name
+            FROM {$this->table} ec
+            LEFT JOIN users u  ON ec.user_id = u.id
+            LEFT JOIN users s  ON ec.supervisor_id = s.id
+            LEFT JOIN users c1 ON ec.co_supervisor1_id = c1.id
+            LEFT JOIN users c2 ON ec.co_supervisor2_id = c2.id
+            LEFT JOIN users r  ON ec.reviewer_id = r.id
+            WHERE ec.id = ?
+        ");
+        $stmt->execute([(int)$id]);
+        return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
+    }
+
+    /** Review history (oldest first) with the name of whoever acted. */
+    public function getHistory($id) {
+        $stmt = $this->conn->prepare("
+            SELECT h.action, h.comments, h.previous_status, h.new_status, h.action_date,
+                   COALESCE(NULLIF(u.full_name, ''), u.username) AS actor_name
+            FROM clearance_review_history h
+            LEFT JOIN users u ON u.id = h.reviewer_id
+            WHERE h.clearance_id = ?
+            ORDER BY h.action_date ASC, h.id ASC
+        ");
+        $stmt->execute([(int)$id]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /** Committee votes from EVERY round, newest round first. */
+    public function getAllRoundsVotes($id) {
+        $stmt = $this->conn->prepare("
+            SELECT v.round, v.reviewer_id, v.decision, v.comments, v.expiry_years, v.updated_at,
+                   COALESCE(NULLIF(u.full_name, ''), u.username, 'Former member') AS reviewer_name
+            FROM clearance_committee_votes v
+            LEFT JOIN users u ON u.id = v.reviewer_id
+            WHERE v.clearance_id = ?
+            ORDER BY v.round DESC, v.updated_at ASC
+        ");
+        $stmt->execute([(int)$id]);
+        $byRound = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $byRound[(int)$row['round']][] = $row;
+        }
+        return $byRound;
     }
 
     /**
