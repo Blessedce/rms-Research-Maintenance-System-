@@ -402,7 +402,11 @@ body.dashboard-admin {
     background: var(--zcas-gold-tint-10);
 }
 
-.content {
+/* Fold-out panel on the dashboard: only a .content that directly follows a
+   .collapsible button. (This used to be a bare `.content` rule, which also
+   collapsed the main .content box on Ethics Review to zero height, so its
+   application cards were drawn but invisible.) */
+.collapsible + .content {
     max-height: 0;
     overflow: hidden;
     transition: max-height 0.3s ease;
