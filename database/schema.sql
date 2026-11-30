@@ -471,6 +471,7 @@ CREATE TABLE `topic_approvals` (
   `research_area` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `background` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `objectives` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
+    `conceptual_framework` text CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci,
   `supervisor_id` int DEFAULT NULL,
   `supervisor_name` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `supervisor_email` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT NULL,

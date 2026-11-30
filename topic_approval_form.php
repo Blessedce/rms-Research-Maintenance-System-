@@ -39,6 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'research_area' => sanitizeInput($_POST['research_area'] ?? ''),
             'background' => sanitizeInput($_POST['background']),
             'objectives' => sanitizeInput($_POST['objectives'] ?? ''),
+            'conceptual_framework' => trim($_POST['conceptual_framework'] ?? ''),
             'supervisor_id' => (int)($_POST['supervisor_id'] ?? 0),
         ];
 
@@ -108,6 +109,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <label for="objectives">Objectives</label>
                     <textarea id="objectives" name="objectives" placeholder="What do you aim to achieve with this research?"></textarea>
                 </div>
+
+                <div class="form-group">
+    <label for="conceptual_framework">Conceptual Framework</label>
+    <textarea
+        name="conceptual_framework"
+        id="conceptual_framework"
+        rows="6"
+        placeholder="Describe your conceptual framework, including the key concepts and how they relate to one another."
+    ></textarea>
+    <small>
+        Explain the main concepts, variables and relationships that guide your research.
+    </small>
+</div>
 
                 <div class="form-group">
                     <label for="supervisor_id">Select Supervisor <span class="required">*</span></label>

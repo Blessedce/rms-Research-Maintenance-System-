@@ -112,15 +112,17 @@ class TopicApproval {
 
             $appNumber = $this->generateApplicationNumber();
 
-            $stmt = $this->conn->prepare("
+                        $stmt = $this->conn->prepare("
                 INSERT INTO {$this->table} (
                     application_number, user_id, student_id, programme,
                     proposed_title, research_area, background, objectives,
+                    conceptual_framework,
                     supervisor_id, supervisor_name, supervisor_email,
                     status, submission_date
                 ) VALUES (
                     ?, ?, ?, ?,
                     ?, ?, ?, ?,
+                    ?,
                     ?, ?, ?,
                     'submitted', NOW()
                 )
@@ -135,6 +137,7 @@ class TopicApproval {
                 $data['research_area'] ?? null,
                 $data['background'],
                 $data['objectives'] ?? null,
+                $data['conceptual_framework'] ?? null,
                 $data['supervisor_id'],
                 $data['supervisor_name'] ?? null,
                 $data['supervisor_email'] ?? null,

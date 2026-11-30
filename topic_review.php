@@ -88,6 +88,13 @@ $flash = getFlashMessage();
                             <div class="summary"><strong>Objectives:</strong><br><?php echo nl2br(htmlspecialchars($t['objectives'])); ?></div>
                         <?php endif; ?>
 
+                        <?php if (!empty($t['conceptual_framework'])): ?>
+    <div class="summary">
+        <strong>Conceptual Framework:</strong><br>
+        <?php echo nl2br(htmlspecialchars($t['conceptual_framework'], ENT_QUOTES, 'UTF-8')); ?>
+    </div>
+<?php endif; ?>
+
                         <form method="POST">
                             <input type="hidden" name="csrf_token" value="<?php echo generateCSRFToken(); ?>">
                             <input type="hidden" name="topic_id" value="<?php echo $t['id']; ?>">

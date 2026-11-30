@@ -72,6 +72,12 @@ $flash = getFlashMessage();
                             <div class="card-content"><strong>Area:</strong> <?php echo htmlspecialchars($topic['research_area']); ?></div>
                         <?php endif; ?>
                         <div class="card-content"><strong>Background:</strong><br><?php echo nl2br(htmlspecialchars(substr($topic['background'], 0, 300))); ?><?php echo strlen($topic['background']) > 300 ? '...' : ''; ?></div>
+                        <?php if (!empty($topic['conceptual_framework'])): ?>
+    <div class="card-content">
+        <strong>Conceptual Framework:</strong><br>
+        <?php echo nl2br(htmlspecialchars($topic['conceptual_framework'], ENT_QUOTES, 'UTF-8')); ?>
+    </div>
+<?php endif; ?>
 
                         <?php if ($topic['supervisor_comments']): ?>
                             <div class="card-footer">
