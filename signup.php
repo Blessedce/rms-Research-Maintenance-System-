@@ -201,15 +201,14 @@ function sendSignupNotificationEmails($conn, $userId, $userType, $userData) {
     <div class="signup-container">
         <div class="signup-header">
             <h1>Create Your Account</h1>
-            <p>External Students & Staff Registration</p>
+            <p>External Students &amp; Staff Registration</p>
         </div>
 
         <div class="signup-body">
             <div class="info-box">
-                <strong>📝 Note:</strong> This signup is for <strong>external students</strong> and <strong>staff</strong> who don't have ZCASU SIS accounts.
-                ZCASU students should login directly with their SIS credentials.
-                <br><br>
-                <strong>⏳ Approval Process:</strong> Your account will be reviewed by administrators. You'll receive an email once approved (typically 1-2 business days).
+                <p><strong>Note:</strong> This signup is for <strong>external students</strong> and <strong>staff</strong> who don't have ZCASU SIS accounts.
+                ZCASU students should login directly with their SIS credentials.</p>
+                <p><strong>Approval process:</strong> Your account will be reviewed by administrators. You'll receive an email once approved (typically 1-2 business days).</p>
             </div>
 
             <?php if ($error): ?>
@@ -223,6 +222,7 @@ function sendSignupNotificationEmails($conn, $userId, $userType, $userData) {
                 <input type="hidden" name="user_type" id="userTypeInput" value="">
 
                 <!-- User Type Selection -->
+                <h3 class="section-title">I am registering as</h3>
                 <div class="user-type-selector">
                     <div class="user-type-card" data-type="student">
                         <input type="radio" name="user_type_radio" id="type_student" value="student">
@@ -237,6 +237,7 @@ function sendSignupNotificationEmails($conn, $userId, $userType, $userData) {
                 </div>
 
                 <!-- Common Fields -->
+                <h3 class="section-title">Personal details</h3>
                 <div class="form-row">
                     <div class="form-group">
                         <label for="full_name">Full Name <span class="required">*</span></label>
@@ -245,9 +246,8 @@ function sendSignupNotificationEmails($conn, $userId, $userType, $userData) {
                     <div class="form-group">
                         <label for="username">Username <span class="required">*</span></label>
                         <input type="text" id="username" name="username" required readonly
-                               style="background-color: #f0f4f8; cursor: not-allowed;"
                                placeholder="Auto-generated">
-                        <small id="usernameHint" style="color: #666; font-size: 12px; margin-top: 4px; display: block;">
+                        <small id="usernameHint" class="field-hint">
                             Auto-generated based on your account type
                         </small>
                     </div>
@@ -278,6 +278,7 @@ function sendSignupNotificationEmails($conn, $userId, $userType, $userData) {
 
                 <!-- Student-Specific Fields -->
                 <div class="student-fields">
+                    <h3 class="section-title">Student details</h3>
                     <div class="form-row">
                         <div class="form-group">
                             <label for="student_id">Student ID <span class="required">*</span></label>
@@ -313,6 +314,7 @@ function sendSignupNotificationEmails($conn, $userId, $userType, $userData) {
 
                 <!-- Lecturer-Specific Fields -->
                 <div class="lecturer-fields">
+                    <h3 class="section-title">Staff details</h3>
                     <div class="form-group">
                         <label for="qualifications">Qualifications</label>
                         <input type="text" id="qualifications" name="qualifications"
@@ -321,6 +323,7 @@ function sendSignupNotificationEmails($conn, $userId, $userType, $userData) {
                 </div>
 
                 <!-- Password Fields -->
+                <h3 class="section-title">Security</h3>
                 <div class="form-row">
                     <div class="form-group">
                         <label for="password">Password <span class="required">*</span></label>

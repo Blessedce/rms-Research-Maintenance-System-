@@ -211,6 +211,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = $e->getMessage();
     }
 }
+
+// Keep the chosen account type selected after a failed attempt (defaults to ZCASU Student)
+$selectedType = (($_POST['login_type'] ?? 'sis') === 'local') ? 'local' : 'sis';
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -240,7 +243,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <li><span class="dot">✓</span> Official approval letters &amp; research analytics</li>
         </ul>
     </div>
-    <!-- RIGHT: Dual-auth login -->
+    <!-- RIGHT: Login -->
     <div class="right">
         <div class="card">
             <h2>Welcome Back</h2>
@@ -259,16 +262,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <?php endif; ?>
             <form method="POST" action="">
                 <input type="hidden" name="csrf_token" value="<?php echo generateCSRFToken(); ?>">
-                <input type="hidden" name="login_type" id="loginType" value="auto">
-                <div class="type-selector">
-                    <div class="type-btn active" data-type="auto" onclick="setType(this)">🔍 Auto-Detect</div>
-                    <div class="type-btn" data-type="sis" onclick="setType(this)">🎓 ZCASU Student</div>
-                    <div class="type-btn" data-type="local" onclick="setType(this)">🌍 External</div>
-                </div>
+
+                <fieldset class="account-switch">
+                    <legend>I am signing in as</legend>
+                    <label class="account-option">
+                        <input type="radio" name="login_type" value="sis" <?php echo $selectedType === 'sis' ? 'checked' : ''; ?>>
+                        <span class="account-card">
+                            <span class="account-icon">🎓</span>
+                            <span class="account-text">
+                                <strong>ZCASU Student</strong>
+                                <small>Use your SIS credentials</small>
+                            </span>
+                        </span>
+                    </label>
+                    <label class="account-option">
+                        <input type="radio" name="login_type" value="local" <?php echo $selectedType === 'local' ? 'checked' : ''; ?>>
+                        <span class="account-card">
+                            <span class="account-icon">🌍</span>
+                            <span class="account-text">
+                                <strong>External</strong>
+                                <small>Registered account</small>
+                            </span>
+                        </span>
+                    </label>
+                </fieldset>
+
                 <div class="form-group">
-                    <label for="username">Username / Student ID / Email</label>
+                    <label for="username" id="usernameLabel">Student ID / Username</label>
                     <input type="text" id="username" name="username" required autofocus>
-                    <div class="hint" id="typeHint">We will detect your account type automatically</div>
+                    <div class="hint" id="typeHint">Use your ZCASU student credentials (SIS)</div>
                 </div>
                 <div class="form-group">
                     <label for="password">Password</label>
@@ -283,15 +305,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
 </div>
 <script>
-function setType(el){
-    document.querySelectorAll('.type-btn').forEach(b=>b.classList.remove('active'));
-    el.classList.add('active');
-    document.getElementById('loginType').value = el.dataset.type;
-    const hints={auto:'We will detect your account type automatically',
-                 sis:'Use your ZCASU student credentials (SIS)',
-                 local:'Use the username and password you registered with'};
-    document.getElementById('typeHint').textContent = hints[el.dataset.type];
+const typeCopy = {
+    sis:   { label: 'Student ID / Username', hint: 'Use your ZCASU student credentials (SIS)' },
+    local: { label: 'Username or Email',     hint: 'Use the username and password you registered with' }
+};
+function applyType() {
+    const type = document.querySelector('input[name="login_type"]:checked').value;
+    document.getElementById('usernameLabel').textContent = typeCopy[type].label;
+    document.getElementById('typeHint').textContent = typeCopy[type].hint;
 }
+document.querySelectorAll('input[name="login_type"]').forEach(function (r) {
+    r.addEventListener('change', applyType);
+});
+applyType();
 </script>
 </body>
 </html>
