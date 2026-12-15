@@ -138,33 +138,39 @@ if (empty($_SESSION['csrf_token'])) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Dashboard - Research Management System</title>
     <link rel="stylesheet" href="CSS/style.css">
-    <!-- admin-redesign.css replaces admin-stats.css, admin.css and layout.css
-         on this page. It is self-contained (all classes prefixed "ad-"), so
-         nothing from layout.css (the gradient navbar / hero header) applies. -->
-    <link rel="stylesheet" href="CSS/admin-redesign.css?v=1">
+    <link rel="stylesheet" href="CSS/admin-stats.css">
+    <link rel="stylesheet" href="CSS/admin.css">
+    <!-- layout.css last: it defines the gradient hero navbar + role-themed
+         .page-header (icon/badge included) that index.php uses. It must load
+         after admin-stats.css so its richer .page-header wins over the
+         older plain one there — see layout.css's own comment about never
+         pairing it with app-shell.css (the flat white-navbar shell this page
+         used to use, which is why it looked so much plainer than the
+         student/lecturer dashboards). -->
+    <link rel="stylesheet" href="CSS/layout.css">
 </head>
 <body class="dashboard-admin">
 
-    <nav class="ad-nav">
-        <div class="ad-nav-inner">
-            <a href="index.php" class="ad-brand">
-                <img src="img/zcasu-logo__1_-removebg-preview.png" alt="ZCASU" onerror="this.style.display='none'">
-                <span>Research Portal</span>
-            </a>
-            <ul class="ad-menu">
+    <nav class="top-navbar">
+        <div class="navbar-container">
+            <div class="navbar-logo">
+                <img src="img/zcasu-logo__1_-removebg-preview.png" alt="ZCASU">
+                <h2>Research Portal</h2>
+            </div>
+            <ul class="navbar-menu">
                 <li><a href="index.php">My Dashboard</a></li>
                 <li><a href="admin.php" class="active">Admin</a></li>
-                <li><a href="search.php">Search</a></li>
-                <li><a href="users.php">Manage Users</a></li>
-                <li><a href="ethics_review.php">Ethics Review</a></li>
-                <li><a href="analytics.php">Analytics</a></li>
-                <li><a href="letter_signatories.php">Letter Signatories</a></li>
-                <li><a href="logout.php" class="ad-logout">Logout</a></li>
+		<li><a href="search.php">Search</a></li>
+		<li><a href="users.php">Manage Users</a></li>
+		<li><a href="ethics_review.php">Ethics Review</a></li>
+		<li><a href="analytics.php">Analytics</a></li>
+		<li><a href="letter_signatories.php">Letter Signatories</a></li>
+                <li><a href="logout.php" style="color: var(--danger-color);">Logout</a></li>
             </ul>
         </div>
     </nav>
 
-    <main class="ad-container">
+    <div class="page-container">
 
         <?php if ($success): ?>
             <div class="alert alert-success">
@@ -178,423 +184,407 @@ if (empty($_SESSION['csrf_token'])) {
             </div>
         <?php endif; ?>
 
-        <header class="ad-header">
-            <span class="ad-badge">Administrator Portal</span>
-            <h1>Admin Dashboard</h1>
-            <p>Manage and monitor all research submissions across the system</p>
-        </header>
+        <div class="page-header">
+            <div class="page-header-icon">🛡️</div>
+            <div class="page-header-text">
+                <span class="user-badge-header">🛡️ Administrator Portal</span>
+                <h1>Admin Dashboard</h1>
+                <p>Manage and monitor all research submissions across the system</p>
+            </div>
+        </div>
 
         <!-- Statistics Overview -->
-        <h2 class="ad-section-label">System summary</h2>
-        <div class="ad-stats ad-stats-main">
-            <div class="ad-stat">
-                <div class="ad-stat-label">Total Submissions</div>
-                <div class="ad-stat-number"><?php echo $totalSubmissions; ?></div>
+        <div class="stats-grid">
+            <div class="stat-card blue">
+                <div class="stat-label">Total Submissions</div>
+                <div class="stat-number"><?php echo $totalSubmissions; ?></div>
             </div>
-            <div class="ad-stat">
-                <div class="ad-stat-label">Total Users</div>
-                <div class="ad-stat-number"><?php echo $totalUsers; ?></div>
+            <div class="stat-card maroon">
+                <div class="stat-label">Total Users</div>
+                <div class="stat-number"><?php echo $totalUsers; ?></div>
             </div>
-            <div class="ad-stat">
-                <div class="ad-stat-label">Schools</div>
-                <div class="ad-stat-number"><?php echo $totalSchools; ?></div>
+            <div class="stat-card gold">
+                <div class="stat-label">Schools</div>
+                <div class="stat-number"><?php echo $totalSchools; ?></div>
             </div>
-            <div class="ad-stat">
-                <div class="ad-stat-label">Active Today</div>
-                <div class="ad-stat-number"><?php echo $activeToday; ?></div>
+            <div class="stat-card green">
+                <div class="stat-label">Active Today</div>
+                <div class="stat-number"><?php echo $activeToday; ?></div>
             </div>
         </div>
 
         <!-- Detailed Statistics -->
-        <h2 class="ad-section-label">Submissions by category</h2>
-        <div class="ad-stats ad-stats-cats">
-            <div class="ad-stat">
-                <div class="ad-stat-label">Articles</div>
-                <div class="ad-stat-number"><?php echo $totalArticles; ?></div>
+        <div class="stats-grid">
+            <div class="stat-card blue">
+                <div class="stat-label">Articles</div>
+                <div class="stat-number"><?php echo $totalArticles; ?></div>
             </div>
-            <div class="ad-stat">
-                <div class="ad-stat-label">Conferences</div>
-                <div class="ad-stat-number"><?php echo $totalConferences; ?></div>
+            <div class="stat-card maroon">
+                <div class="stat-label">Conferences</div>
+                <div class="stat-number"><?php echo $totalConferences; ?></div>
             </div>
-            <div class="ad-stat">
-                <div class="ad-stat-label">Books</div>
-                <div class="ad-stat-number"><?php echo $totalBooks; ?></div>
+            <div class="stat-card gold">
+                <div class="stat-label">Books</div>
+                <div class="stat-number"><?php echo $totalBooks; ?></div>
             </div>
-            <div class="ad-stat">
-                <div class="ad-stat-label">Chapters</div>
-                <div class="ad-stat-number"><?php echo $totalChapters; ?></div>
+            <div class="stat-card blue">
+                <div class="stat-label">Chapters</div>
+                <div class="stat-number"><?php echo $totalChapters; ?></div>
             </div>
-            <div class="ad-stat">
-                <div class="ad-stat-label">Projects</div>
-                <div class="ad-stat-number"><?php echo $totalProjects; ?></div>
+            <div class="stat-card maroon">
+                <div class="stat-label">Projects</div>
+                <div class="stat-number"><?php echo $totalProjects; ?></div>
             </div>
-            <div class="ad-stat">
-                <div class="ad-stat-label">Grants</div>
-                <div class="ad-stat-number"><?php echo $totalGrants; ?></div>
+            <div class="stat-card gold">
+                <div class="stat-label">Grants</div>
+                <div class="stat-number"><?php echo $totalGrants; ?></div>
             </div>
-            <div class="ad-stat">
-                <div class="ad-stat-label">Patents</div>
-                <div class="ad-stat-number"><?php echo $totalPatents; ?></div>
+            <div class="stat-card green">
+                <div class="stat-label">Patents</div>
+                <div class="stat-number"><?php echo $totalPatents; ?></div>
             </div>
         </div>
 
         <!-- View Tabs -->
-        <nav class="ad-tabs">
-            <a href="admin.php?view=overview" class="ad-tab <?php echo $viewType === 'overview' ? 'active' : ''; ?>">Overview</a>
-            <a href="admin.php?view=articles" class="ad-tab <?php echo $viewType === 'articles' ? 'active' : ''; ?>">Articles (<?php echo $totalArticles; ?>)</a>
-            <a href="admin.php?view=conferences" class="ad-tab <?php echo $viewType === 'conferences' ? 'active' : ''; ?>">Conferences (<?php echo $totalConferences; ?>)</a>
-            <a href="admin.php?view=books" class="ad-tab <?php echo $viewType === 'books' ? 'active' : ''; ?>">Books (<?php echo $totalBooks; ?>)</a>
-            <a href="admin.php?view=chapters" class="ad-tab <?php echo $viewType === 'chapters' ? 'active' : ''; ?>">Chapters (<?php echo $totalChapters; ?>)</a>
-            <a href="admin.php?view=projects" class="ad-tab <?php echo $viewType === 'projects' ? 'active' : ''; ?>">Projects (<?php echo $totalProjects; ?>)</a>
-            <a href="admin.php?view=grants" class="ad-tab <?php echo $viewType === 'grants' ? 'active' : ''; ?>">Grants (<?php echo $totalGrants; ?>)</a>
-            <a href="admin.php?view=patents" class="ad-tab <?php echo $viewType === 'patents' ? 'active' : ''; ?>">Patents (<?php echo $totalPatents; ?>)</a>
-        </nav>
+        <div class="view-tabs">
+            <a href="admin.php?view=overview" class="view-tab <?php echo $viewType === 'overview' ? 'active' : ''; ?>">Overview</a>
+            <a href="admin.php?view=articles" class="view-tab <?php echo $viewType === 'articles' ? 'active' : ''; ?>">Articles (<?php echo $totalArticles; ?>)</a>
+            <a href="admin.php?view=conferences" class="view-tab <?php echo $viewType === 'conferences' ? 'active' : ''; ?>">Conferences (<?php echo $totalConferences; ?>)</a>
+            <a href="admin.php?view=books" class="view-tab <?php echo $viewType === 'books' ? 'active' : ''; ?>">Books (<?php echo $totalBooks; ?>)</a>
+            <a href="admin.php?view=chapters" class="view-tab <?php echo $viewType === 'chapters' ? 'active' : ''; ?>">Chapters (<?php echo $totalChapters; ?>)</a>
+            <a href="admin.php?view=projects" class="view-tab <?php echo $viewType === 'projects' ? 'active' : ''; ?>">Projects (<?php echo $totalProjects; ?>)</a>
+            <a href="admin.php?view=grants" class="view-tab <?php echo $viewType === 'grants' ? 'active' : ''; ?>">Grants (<?php echo $totalGrants; ?>)</a>
+            <a href="admin.php?view=patents" class="view-tab <?php echo $viewType === 'patents' ? 'active' : ''; ?>">Patents (<?php echo $totalPatents; ?>)</a>
+        </div>
 
         <!-- Data Tables -->
         <?php if ($viewType === 'overview'): ?>
-            <section class="ad-card">
-                <div class="ad-card-header">
+            <div class="data-table">
+                <div class="table-header">
                     <h2>System Overview</h2>
                 </div>
-                <div class="ad-note">
-                    <p>Select a category from the tabs above to view detailed submissions.</p>
-                    <p>You can view, edit, and manage all research submissions from this dashboard.</p>
+                <div style="padding: 2rem; text-align: center;">
+                    <p style="font-size: 1.1rem; color: var(--text-secondary); margin-bottom: 1rem;">
+                        Select a category from the tabs above to view detailed submissions.
+                    </p>
+                    <p style="color: var(--text-secondary);">
+                        You can view, edit, and manage all research submissions from this dashboard.
+                    </p>
                 </div>
-            </section>
+            </div>
 
         <?php elseif ($viewType === 'articles' && !empty($allArticles)): ?>
-            <section class="ad-card">
-                <div class="ad-card-header">
+            <div class="data-table">
+                <div class="table-header">
                     <h2>All Journal Articles</h2>
-                    <span class="ad-count"><?php echo $totalArticles; ?> total</span>
                 </div>
-                <div class="ad-table-wrap">
-                    <table class="ad-table">
-                        <thead>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Title</th>
+                            <th>Journal</th>
+                            <th>Author</th>
+                            <th>School</th>
+                            <th>Date</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($allArticles as $article): ?>
                             <tr>
-                                <th>ID</th>
-                                <th>Title</th>
-                                <th>Journal</th>
-                                <th>Author</th>
-                                <th>School</th>
-                                <th>Date</th>
-                                <th>Actions</th>
+                                <td><?php echo htmlspecialchars($article['id']); ?></td>
+                                <td><?php echo truncateText($article['article']); ?></td>
+                                <td><?php echo htmlspecialchars($article['journal']); ?></td>
+                                <td><?php echo htmlspecialchars($article['username'] ?? 'Unknown'); ?></td>
+                                <td><?php echo htmlspecialchars($article['school_name'] ?? 'N/A'); ?></td>
+                                <td><?php echo date('M d, Y', strtotime($article['publication_date'])); ?></td>
+                                <td>
+                                    <div class="action-buttons">
+                                        <a href="edit_article.php?id=<?php echo $article['id']; ?>" class="btn-small btn-edit">Edit</a>
+                                        <form method="POST" action="delete.php" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete this article?')">
+                                            <input type="hidden" name="type" value="article">
+                                            <input type="hidden" name="id" value="<?php echo $article['id']; ?>">
+                                            <input type="hidden" name="from" value="admin">
+                                            <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
+                                            <button type="submit" class="btn-small btn-delete" style="border:none;cursor:pointer;font:inherit;">Delete</button>
+                                        </form>
+                                    </div>
+                                </td>
                             </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($allArticles as $article): ?>
-                                <tr>
-                                    <td><?php echo htmlspecialchars($article['id']); ?></td>
-                                    <td><?php echo truncateText($article['article']); ?></td>
-                                    <td><?php echo htmlspecialchars($article['journal']); ?></td>
-                                    <td><?php echo htmlspecialchars($article['username'] ?? 'Unknown'); ?></td>
-                                    <td><?php echo htmlspecialchars($article['school_name'] ?? 'N/A'); ?></td>
-                                    <td><?php echo date('M d, Y', strtotime($article['publication_date'])); ?></td>
-                                    <td>
-                                        <div class="ad-actions">
-                                            <a href="edit_article.php?id=<?php echo $article['id']; ?>" class="ad-btn">Edit</a>
-                                            <form method="POST" action="delete.php" onsubmit="return confirm('Are you sure you want to delete this article?')">
-                                                <input type="hidden" name="type" value="article">
-                                                <input type="hidden" name="id" value="<?php echo $article['id']; ?>">
-                                                <input type="hidden" name="from" value="admin">
-                                                <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
-                                                <button type="submit" class="ad-btn ad-btn-danger">Delete</button>
-                                            </form>
-                                        </div>
-                                    </td>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </section>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
 
         <?php elseif ($viewType === 'conferences' && !empty($allConferences)): ?>
-            <section class="ad-card">
-                <div class="ad-card-header">
+            <div class="data-table">
+                <div class="table-header">
                     <h2>All Conferences</h2>
-                    <span class="ad-count"><?php echo $totalConferences; ?> total</span>
                 </div>
-                <div class="ad-table-wrap">
-                    <table class="ad-table">
-                        <thead>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Title</th>
+                            <th>Location</th>
+                            <th>Author</th>
+                            <th>Date</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($allConferences as $conf): ?>
                             <tr>
-                                <th>ID</th>
-                                <th>Title</th>
-                                <th>Location</th>
-                                <th>Author</th>
-                                <th>Date</th>
-                                <th>Actions</th>
+                                <td><?php echo htmlspecialchars($conf['id']); ?></td>
+                                <td><?php echo truncateText($conf['title']); ?></td>
+                                <td><?php echo htmlspecialchars($conf['location']); ?></td>
+                                <td><?php echo htmlspecialchars($conf['username'] ?? 'Unknown'); ?></td>
+                                <td><?php echo date('M d, Y', strtotime($conf['date'])); ?></td>
+                                <td>
+                                    <div class="action-buttons">
+                                        <a href="edit_conference.php?id=<?php echo $conf['id']; ?>" class="btn-small btn-edit">Edit</a>
+                                        <form method="POST" action="delete.php" style="display:inline;" onsubmit="return confirm('Are you sure?')">
+                                            <input type="hidden" name="type" value="conference">
+                                            <input type="hidden" name="id" value="<?php echo $conf['id']; ?>">
+                                            <input type="hidden" name="from" value="admin">
+                                            <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
+                                            <button type="submit" class="btn-small btn-delete" style="border:none;cursor:pointer;font:inherit;">Delete</button>
+                                        </form>
+                                    </div>
+                                </td>
                             </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($allConferences as $conf): ?>
-                                <tr>
-                                    <td><?php echo htmlspecialchars($conf['id']); ?></td>
-                                    <td><?php echo truncateText($conf['title']); ?></td>
-                                    <td><?php echo htmlspecialchars($conf['location']); ?></td>
-                                    <td><?php echo htmlspecialchars($conf['username'] ?? 'Unknown'); ?></td>
-                                    <td><?php echo date('M d, Y', strtotime($conf['date'])); ?></td>
-                                    <td>
-                                        <div class="ad-actions">
-                                            <a href="edit_conference.php?id=<?php echo $conf['id']; ?>" class="ad-btn">Edit</a>
-                                            <form method="POST" action="delete.php" onsubmit="return confirm('Are you sure?')">
-                                                <input type="hidden" name="type" value="conference">
-                                                <input type="hidden" name="id" value="<?php echo $conf['id']; ?>">
-                                                <input type="hidden" name="from" value="admin">
-                                                <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
-                                                <button type="submit" class="ad-btn ad-btn-danger">Delete</button>
-                                            </form>
-                                        </div>
-                                    </td>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </section>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
 
         <?php elseif ($viewType === 'books' && !empty($allBooks)): ?>
-            <section class="ad-card">
-                <div class="ad-card-header">
+            <div class="data-table">
+                <div class="table-header">
                     <h2>All Books</h2>
-                    <span class="ad-count"><?php echo $totalBooks; ?> total</span>
                 </div>
-                <div class="ad-table-wrap">
-                    <table class="ad-table">
-                        <thead>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Title</th>
+                            <th>Author</th>
+                            <th>Publication Date</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($allBooks as $book): ?>
                             <tr>
-                                <th>ID</th>
-                                <th>Title</th>
-                                <th>Author</th>
-                                <th>Publication Date</th>
-                                <th>Actions</th>
+                                <td><?php echo htmlspecialchars($book['id']); ?></td>
+                                <td><?php echo truncateText($book['title']); ?></td>
+                                <td><?php echo htmlspecialchars($book['username'] ?? 'Unknown'); ?></td>
+                                <td><?php echo date('M d, Y', strtotime($book['publication_date'])); ?></td>
+                                <td>
+                                    <div class="action-buttons">
+                                        <a href="edit_book.php?id=<?php echo $book['id']; ?>" class="btn-small btn-edit">Edit</a>
+                                        <form method="POST" action="delete.php" style="display:inline;" onsubmit="return confirm('Are you sure?')">
+                                            <input type="hidden" name="type" value="book">
+                                            <input type="hidden" name="id" value="<?php echo $book['id']; ?>">
+                                            <input type="hidden" name="from" value="admin">
+                                            <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
+                                            <button type="submit" class="btn-small btn-delete" style="border:none;cursor:pointer;font:inherit;">Delete</button>
+                                        </form>
+                                    </div>
+                                </td>
                             </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($allBooks as $book): ?>
-                                <tr>
-                                    <td><?php echo htmlspecialchars($book['id']); ?></td>
-                                    <td><?php echo truncateText($book['title']); ?></td>
-                                    <td><?php echo htmlspecialchars($book['username'] ?? 'Unknown'); ?></td>
-                                    <td><?php echo date('M d, Y', strtotime($book['publication_date'])); ?></td>
-                                    <td>
-                                        <div class="ad-actions">
-                                            <a href="edit_book.php?id=<?php echo $book['id']; ?>" class="ad-btn">Edit</a>
-                                            <form method="POST" action="delete.php" onsubmit="return confirm('Are you sure?')">
-                                                <input type="hidden" name="type" value="book">
-                                                <input type="hidden" name="id" value="<?php echo $book['id']; ?>">
-                                                <input type="hidden" name="from" value="admin">
-                                                <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
-                                                <button type="submit" class="ad-btn ad-btn-danger">Delete</button>
-                                            </form>
-                                        </div>
-                                    </td>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </section>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
 
         <?php elseif ($viewType === 'chapters' && !empty($allChapters)): ?>
-            <section class="ad-card">
-                <div class="ad-card-header">
+            <div class="data-table">
+                <div class="table-header">
                     <h2>All Book Chapters</h2>
-                    <span class="ad-count"><?php echo $totalChapters; ?> total</span>
                 </div>
-                <div class="ad-table-wrap">
-                    <table class="ad-table">
-                        <thead>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Chapter Title</th>
+                            <th>Chapter #</th>
+                            <th>Author</th>
+                            <th>Date</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($allChapters as $chapter): ?>
                             <tr>
-                                <th>ID</th>
-                                <th>Chapter Title</th>
-                                <th>Chapter #</th>
-                                <th>Author</th>
-                                <th>Date</th>
-                                <th>Actions</th>
+                                <td><?php echo htmlspecialchars($chapter['id']); ?></td>
+                                <td><?php echo truncateText($chapter['chapter_title']); ?></td>
+                                <td><?php echo htmlspecialchars($chapter['chapter_number']); ?></td>
+                                <td><?php echo htmlspecialchars($chapter['username'] ?? 'Unknown'); ?></td>
+                                <td><?php echo date('M d, Y', strtotime($chapter['publication_date'])); ?></td>
+                                <td>
+                                    <div class="action-buttons">
+                                        <a href="edit_book_chapter.php?id=<?php echo $chapter['id']; ?>" class="btn-small btn-edit">Edit</a>
+                                        <form method="POST" action="delete.php" style="display:inline;" onsubmit="return confirm('Are you sure?')">
+                                            <input type="hidden" name="type" value="chapter">
+                                            <input type="hidden" name="id" value="<?php echo $chapter['id']; ?>">
+                                            <input type="hidden" name="from" value="admin">
+                                            <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
+                                            <button type="submit" class="btn-small btn-delete" style="border:none;cursor:pointer;font:inherit;">Delete</button>
+                                        </form>
+                                    </div>
+                                </td>
                             </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($allChapters as $chapter): ?>
-                                <tr>
-                                    <td><?php echo htmlspecialchars($chapter['id']); ?></td>
-                                    <td><?php echo truncateText($chapter['chapter_title']); ?></td>
-                                    <td><?php echo htmlspecialchars($chapter['chapter_number']); ?></td>
-                                    <td><?php echo htmlspecialchars($chapter['username'] ?? 'Unknown'); ?></td>
-                                    <td><?php echo date('M d, Y', strtotime($chapter['publication_date'])); ?></td>
-                                    <td>
-                                        <div class="ad-actions">
-                                            <a href="edit_book_chapter.php?id=<?php echo $chapter['id']; ?>" class="ad-btn">Edit</a>
-                                            <form method="POST" action="delete.php" onsubmit="return confirm('Are you sure?')">
-                                                <input type="hidden" name="type" value="chapter">
-                                                <input type="hidden" name="id" value="<?php echo $chapter['id']; ?>">
-                                                <input type="hidden" name="from" value="admin">
-                                                <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
-                                                <button type="submit" class="ad-btn ad-btn-danger">Delete</button>
-                                            </form>
-                                        </div>
-                                    </td>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </section>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
 
         <?php elseif ($viewType === 'projects' && !empty($allProjects)): ?>
-            <section class="ad-card">
-                <div class="ad-card-header">
+            <div class="data-table">
+                <div class="table-header">
                     <h2>All Research Projects</h2>
-                    <span class="ad-count"><?php echo $totalProjects; ?> total</span>
                 </div>
-                <div class="ad-table-wrap">
-                    <table class="ad-table">
-                        <thead>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Title</th>
+                            <th>Author</th>
+                            <th>Start Date</th>
+                            <th>Funding</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($allProjects as $project): ?>
                             <tr>
-                                <th>ID</th>
-                                <th>Title</th>
-                                <th>Author</th>
-                                <th>Start Date</th>
-                                <th>Funding</th>
-                                <th>Actions</th>
+                                <td><?php echo htmlspecialchars($project['id']); ?></td>
+                                <td><?php echo truncateText($project['title']); ?></td>
+                                <td><?php echo htmlspecialchars($project['username'] ?? 'Unknown'); ?></td>
+                                <td><?php echo date('M d, Y', strtotime($project['start_date'])); ?></td>
+                                <td><?php echo htmlspecialchars($project['funding'] ?? 'N/A'); ?></td>
+                                <td>
+                                    <div class="action-buttons">
+                                        <a href="edit_research_project.php?id=<?php echo $project['id']; ?>" class="btn-small btn-edit">Edit</a>
+                                        <form method="POST" action="delete.php" style="display:inline;" onsubmit="return confirm('Are you sure?')">
+                                            <input type="hidden" name="type" value="project">
+                                            <input type="hidden" name="id" value="<?php echo $project['id']; ?>">
+                                            <input type="hidden" name="from" value="admin">
+                                            <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
+                                            <button type="submit" class="btn-small btn-delete" style="border:none;cursor:pointer;font:inherit;">Delete</button>
+                                        </form>
+                                    </div>
+                                </td>
                             </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($allProjects as $project): ?>
-                                <tr>
-                                    <td><?php echo htmlspecialchars($project['id']); ?></td>
-                                    <td><?php echo truncateText($project['title']); ?></td>
-                                    <td><?php echo htmlspecialchars($project['username'] ?? 'Unknown'); ?></td>
-                                    <td><?php echo date('M d, Y', strtotime($project['start_date'])); ?></td>
-                                    <td><?php echo htmlspecialchars($project['funding'] ?? 'N/A'); ?></td>
-                                    <td>
-                                        <div class="ad-actions">
-                                            <a href="edit_research_project.php?id=<?php echo $project['id']; ?>" class="ad-btn">Edit</a>
-                                            <form method="POST" action="delete.php" onsubmit="return confirm('Are you sure?')">
-                                                <input type="hidden" name="type" value="project">
-                                                <input type="hidden" name="id" value="<?php echo $project['id']; ?>">
-                                                <input type="hidden" name="from" value="admin">
-                                                <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
-                                                <button type="submit" class="ad-btn ad-btn-danger">Delete</button>
-                                            </form>
-                                        </div>
-                                    </td>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </section>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
 
         <?php elseif ($viewType === 'grants' && !empty($allGrants)): ?>
-            <section class="ad-card">
-                <div class="ad-card-header">
+            <div class="data-table">
+                <div class="table-header">
                     <h2>All Grants</h2>
-                    <span class="ad-count"><?php echo $totalGrants; ?> total</span>
                 </div>
-                <div class="ad-table-wrap">
-                    <table class="ad-table">
-                        <thead>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Title</th>
+                            <th>Author</th>
+                            <th>Amount</th>
+                            <th>Agency</th>
+                            <th>Date</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($allGrants as $grant): ?>
                             <tr>
-                                <th>ID</th>
-                                <th>Title</th>
-                                <th>Author</th>
-                                <th>Amount</th>
-                                <th>Agency</th>
-                                <th>Date</th>
-                                <th>Actions</th>
+                                <td><?php echo htmlspecialchars($grant['id']); ?></td>
+                                <td><?php echo truncateText($grant['title']); ?></td>
+                                <td><?php echo htmlspecialchars($grant['username'] ?? 'Unknown'); ?></td>
+                                <td><?php echo htmlspecialchars($grant['amount']); ?></td>
+                                <td><?php echo htmlspecialchars($grant['funding_agency']); ?></td>
+                                <td><?php echo date('M d, Y', strtotime($grant['grant_date'])); ?></td>
+                                <td>
+                                    <div class="action-buttons">
+                                        <a href="edit_grant.php?id=<?php echo $grant['id']; ?>" class="btn-small btn-edit">Edit</a>
+                                        <form method="POST" action="delete.php" style="display:inline;" onsubmit="return confirm('Are you sure?')">
+                                            <input type="hidden" name="type" value="grant">
+                                            <input type="hidden" name="id" value="<?php echo $grant['id']; ?>">
+                                            <input type="hidden" name="from" value="admin">
+                                            <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
+                                            <button type="submit" class="btn-small btn-delete" style="border:none;cursor:pointer;font:inherit;">Delete</button>
+                                        </form>
+                                    </div>
+                                </td>
                             </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($allGrants as $grant): ?>
-                                <tr>
-                                    <td><?php echo htmlspecialchars($grant['id']); ?></td>
-                                    <td><?php echo truncateText($grant['title']); ?></td>
-                                    <td><?php echo htmlspecialchars($grant['username'] ?? 'Unknown'); ?></td>
-                                    <td><?php echo htmlspecialchars($grant['amount']); ?></td>
-                                    <td><?php echo htmlspecialchars($grant['funding_agency']); ?></td>
-                                    <td><?php echo date('M d, Y', strtotime($grant['grant_date'])); ?></td>
-                                    <td>
-                                        <div class="ad-actions">
-                                            <a href="edit_grant.php?id=<?php echo $grant['id']; ?>" class="ad-btn">Edit</a>
-                                            <form method="POST" action="delete.php" onsubmit="return confirm('Are you sure?')">
-                                                <input type="hidden" name="type" value="grant">
-                                                <input type="hidden" name="id" value="<?php echo $grant['id']; ?>">
-                                                <input type="hidden" name="from" value="admin">
-                                                <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
-                                                <button type="submit" class="ad-btn ad-btn-danger">Delete</button>
-                                            </form>
-                                        </div>
-                                    </td>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </section>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
 
         <?php elseif ($viewType === 'patents' && !empty($allPatents)): ?>
-            <section class="ad-card">
-                <div class="ad-card-header">
+            <div class="data-table">
+                <div class="table-header">
                     <h2>All Patents</h2>
-                    <span class="ad-count"><?php echo $totalPatents; ?> total</span>
                 </div>
-                <div class="ad-table-wrap">
-                    <table class="ad-table">
-                        <thead>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Title</th>
+                            <th>Author</th>
+                            <th>Application #</th>
+                            <th>Filing Date</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($allPatents as $patent): ?>
                             <tr>
-                                <th>ID</th>
-                                <th>Title</th>
-                                <th>Author</th>
-                                <th>Application #</th>
-                                <th>Filing Date</th>
-                                <th>Status</th>
-                                <th>Actions</th>
+                                <td><?php echo htmlspecialchars($patent['id']); ?></td>
+                                <td><?php echo truncateText($patent['title']); ?></td>
+                                <td><?php echo htmlspecialchars($patent['username'] ?? 'Unknown'); ?></td>
+                                <td><?php echo htmlspecialchars($patent['application_number']); ?></td>
+                                <td><?php echo date('M d, Y', strtotime($patent['filing_date'])); ?></td>
+                                <td><?php echo $patent['grant_date'] ? 'Granted' : 'Pending'; ?></td>
+                                <td>
+                                    <div class="action-buttons">
+                                        <a href="edit_patent.php?id=<?php echo $patent['id']; ?>" class="btn-small btn-edit">Edit</a>
+                                        <form method="POST" action="delete.php" style="display:inline;" onsubmit="return confirm('Are you sure?')">
+                                            <input type="hidden" name="type" value="patent">
+                                            <input type="hidden" name="id" value="<?php echo $patent['id']; ?>">
+                                            <input type="hidden" name="from" value="admin">
+                                            <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
+                                            <button type="submit" class="btn-small btn-delete" style="border:none;cursor:pointer;font:inherit;">Delete</button>
+                                        </form>
+                                    </div>
+                                </td>
                             </tr>
-                        </thead>
-                        <tbody>
-                            <?php foreach ($allPatents as $patent): ?>
-                                <tr>
-                                    <td><?php echo htmlspecialchars($patent['id']); ?></td>
-                                    <td><?php echo truncateText($patent['title']); ?></td>
-                                    <td><?php echo htmlspecialchars($patent['username'] ?? 'Unknown'); ?></td>
-                                    <td><?php echo htmlspecialchars($patent['application_number']); ?></td>
-                                    <td><?php echo date('M d, Y', strtotime($patent['filing_date'])); ?></td>
-                                    <td><?php echo $patent['grant_date'] ? 'Granted' : 'Pending'; ?></td>
-                                    <td>
-                                        <div class="ad-actions">
-                                            <a href="edit_patent.php?id=<?php echo $patent['id']; ?>" class="ad-btn">Edit</a>
-                                            <form method="POST" action="delete.php" onsubmit="return confirm('Are you sure?')">
-                                                <input type="hidden" name="type" value="patent">
-                                                <input type="hidden" name="id" value="<?php echo $patent['id']; ?>">
-                                                <input type="hidden" name="from" value="admin">
-                                                <input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
-                                                <button type="submit" class="ad-btn ad-btn-danger">Delete</button>
-                                            </form>
-                                        </div>
-                                    </td>
-                                </tr>
-                            <?php endforeach; ?>
-                        </tbody>
-                    </table>
-                </div>
-            </section>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
 
         <?php else: ?>
-            <section class="ad-card">
-                <div class="ad-card-header">
+            <div class="data-table">
+                <div class="table-header">
                     <h2>No Data</h2>
                 </div>
-                <div class="ad-empty">
-                    <div class="ad-empty-icon">📭</div>
+                <div class="empty-state">
+                    <div class="empty-state-icon">📭</div>
                     <h3>No submissions yet</h3>
                     <p>There are no submissions in this category.</p>
                 </div>
-            </section>
+            </div>
         <?php endif; ?>
 
-    </main>
+    </div>
 
 </body>
 </html>
