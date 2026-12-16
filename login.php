@@ -220,34 +220,38 @@ $selectedType = (($_POST['login_type'] ?? 'sis') === 'local') ? 'local' : 'sis';
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Login - ZCAS University RMS</title>
-<link rel="stylesheet" href="CSS/style.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="CSS/login.css">
 </head>
 <body>
 <div class="split">
-    <!-- LEFT: Research narrative -->
-    <div class="left">
-        <div class="brand">
-            <img src="img/zcasu-logo__1_-removebg-preview.png" alt="ZCASU" onerror="this.style.display='none'">
-            <div><h2>ZCAS University</h2><span>Research Management System</span></div>
+    <!-- LEFT: background image (set in CSS/login.css → .left) -->
+   
+<div class="left">
+    <img
+        src="assets/image0.jpeg"
+        alt="Students studying together"
+        class="background-image"
+    >
+
+    <div class="image-overlay"></div>
+
+    <div class="brand">
+        <img src="assets/zcasu.png" alt="ZCASU">
+        <div>
+            <h2>ZCAS University</h2>
+            <span>Research Management System</span>
         </div>
-        <h1>Advancing Knowledge Through <em>Research</em> &amp; Innovation</h1>
-        <div class="definition">
-            <p>"Research is a systematic process of inquiry involving the collection, analysis and interpretation of data in order to answer questions, solve problems and contribute new knowledge to a field of study."</p>
-            <small>— Directorate of Research and Innovation</small>
-        </div>
-        <ul class="features">
-            <li><span class="dot">✓</span> Submit &amp; track ethical clearance applications</li>
-            <li><span class="dot">✓</span> Manage publications, projects, grants &amp; patents</li>
-            <li><span class="dot">✓</span> Supervisor and Ethics Committee review workflows</li>
-            <li><span class="dot">✓</span> Official approval letters &amp; research analytics</li>
-        </ul>
     </div>
+</div>
+
     <!-- RIGHT: Login -->
     <div class="right">
         <div class="card">
-            <h2>Welcome Back</h2>
-            <p class="sub">Sign in to continue to the Research Portal</p>
+            <h2>Welcome back</h2>
+            <p class="sub">Sign in to continue to the Research Portal.</p>
             <?php if ($registered): ?>
             <div class="alert alert-success"><span>✓</span><span>Account created! It is pending approval — you will receive an email once approved.</span></div>
             <?php endif; ?>
@@ -267,23 +271,11 @@ $selectedType = (($_POST['login_type'] ?? 'sis') === 'local') ? 'local' : 'sis';
                     <legend>I am signing in as</legend>
                     <label class="account-option">
                         <input type="radio" name="login_type" value="sis" <?php echo $selectedType === 'sis' ? 'checked' : ''; ?>>
-                        <span class="account-card">
-                            <span class="account-icon">🎓</span>
-                            <span class="account-text">
-                                <strong>ZCASU Student</strong>
-                                <small>Use your SIS credentials</small>
-                            </span>
-                        </span>
+                        <span class="account-card">ZCASU Student</span>
                     </label>
                     <label class="account-option">
                         <input type="radio" name="login_type" value="local" <?php echo $selectedType === 'local' ? 'checked' : ''; ?>>
-                        <span class="account-card">
-                            <span class="account-icon">🌍</span>
-                            <span class="account-text">
-                                <strong>External</strong>
-                                <small>Registered account</small>
-                            </span>
-                        </span>
+                        <span class="account-card">External</span>
                     </label>
                 </fieldset>
 
@@ -296,7 +288,7 @@ $selectedType = (($_POST['login_type'] ?? 'sis') === 'local') ? 'local' : 'sis';
                     <label for="password">Password</label>
                     <input type="password" id="password" name="password" required>
                 </div>
-                <button type="submit" class="btn-login">Sign In</button>
+                <button type="submit" class="btn-login">Sign in</button>
             </form>
             <div class="links">
                 External student or staff? <a href="signup.php">Create an account</a>

@@ -137,38 +137,53 @@ if (empty($_SESSION['csrf_token'])) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Dashboard - Research Management System</title>
-    <link rel="stylesheet" href="CSS/style.css">
-    <link rel="stylesheet" href="CSS/admin-stats.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="CSS/admin.css">
-    <!-- layout.css last: it defines the gradient hero navbar + role-themed
-         .page-header (icon/badge included) that index.php uses. It must load
-         after admin-stats.css so its richer .page-header wins over the
-         older plain one there — see layout.css's own comment about never
-         pairing it with app-shell.css (the flat white-navbar shell this page
-         used to use, which is why it looked so much plainer than the
-         student/lecturer dashboards). -->
-    <link rel="stylesheet" href="CSS/layout.css">
 </head>
 <body class="dashboard-admin">
 
-    <nav class="top-navbar">
-        <div class="navbar-container">
-            <div class="navbar-logo">
-                <img src="img/zcasu-logo__1_-removebg-preview.png" alt="ZCASU">
-                <h2>Research Portal</h2>
-            </div>
-            <ul class="navbar-menu">
-                <li><a href="index.php">My Dashboard</a></li>
-                <li><a href="admin.php" class="active">Admin</a></li>
-		<li><a href="search.php">Search</a></li>
-		<li><a href="users.php">Manage Users</a></li>
-		<li><a href="ethics_review.php">Ethics Review</a></li>
-		<li><a href="analytics.php">Analytics</a></li>
-		<li><a href="letter_signatories.php">Letter Signatories</a></li>
-                <li><a href="logout.php" style="color: var(--danger-color);">Logout</a></li>
-            </ul>
+  
+<nav class="top-navbar">
+    <div class="navbar-container">
+
+        <!-- University branding -->
+        <div class="navbar-logo">
+            <img src="assets/zcasu.png" alt="ZCAS University">
+            <h2>ZCAS University</h2>
         </div>
-    </nav>
+
+        <!-- Mobile hamburger button -->
+        <button
+            class="menu-toggle"
+            id="menuToggle"
+            type="button"
+            aria-label="Open navigation menu"
+            aria-expanded="false"
+            aria-controls="adminNavigation"
+        >
+            <span></span>
+            <span></span>
+            <span></span>
+        </button>
+
+        <!-- Navigation links -->
+        <ul class="navbar-menu" id="adminNavigation">
+                 <li><a href="index.php">My Dashboard</a></li>
+                <li><a href="admin.php" class="active">Admin</a></li>
+                <li><a href="search.php">Search</a></li>
+                <li><a href="users.php">Manage Users</a></li>
+                <li><a href="ethics_review.php">Ethics Review</a></li>
+                <li><a href="analytics.php">Analytics</a></li>
+                <li><a href="letter_signatories.php">Letter Signatories</a></li>
+                <li><a href="logout.php" style="color: var(--danger-color);">Logout</a></li>
+
+        </ul>
+
+    </div>
+</nav>
+
 
     <div class="page-container">
 
@@ -185,9 +200,9 @@ if (empty($_SESSION['csrf_token'])) {
         <?php endif; ?>
 
         <div class="page-header">
-            <div class="page-header-icon">🛡️</div>
+           
             <div class="page-header-text">
-                <span class="user-badge-header">🛡️ Administrator Portal</span>
+                <span class="user-badge-header"> Administrator Portal</span>
                 <h1>Admin Dashboard</h1>
                 <p>Manage and monitor all research submissions across the system</p>
             </div>
@@ -586,5 +601,49 @@ if (empty($_SESSION['csrf_token'])) {
 
     </div>
 
+    
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    const menuToggle = document.getElementById('menuToggle');
+    const adminNavigation = document.getElementById('adminNavigation');
+
+    if (menuToggle && adminNavigation) {
+
+        menuToggle.addEventListener('click', function () {
+
+            const isOpen = adminNavigation.classList.toggle('show');
+
+            menuToggle.classList.toggle('active', isOpen);
+
+            menuToggle.setAttribute('aria-expanded', isOpen);
+
+            menuToggle.setAttribute(
+                'aria-label',
+                isOpen ? 'Close navigation menu' : 'Open navigation menu'
+            );
+        });
+
+        // Close menu after selecting a link
+        adminNavigation.querySelectorAll('a').forEach(function (link) {
+
+            link.addEventListener('click', function () {
+
+                adminNavigation.classList.remove('show');
+                menuToggle.classList.remove('active');
+
+                menuToggle.setAttribute('aria-expanded', 'false');
+                menuToggle.setAttribute('aria-label', 'Open navigation menu');
+
+            });
+
+        });
+    }
+
+});
+</script>
+
+
 </body>
 </html>
+

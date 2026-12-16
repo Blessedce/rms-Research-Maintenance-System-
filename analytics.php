@@ -165,31 +165,51 @@ try {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Analytics - Research Portal</title>
-    <link rel="stylesheet" href="CSS/style.css">
-    <link rel="stylesheet" href="CSS/app-shell.css">
-    <link rel="stylesheet" href="CSS/admin-stats.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="CSS/analytics.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 </head>
 <body>
     <nav class="top-navbar">
-        <div class="navbar-container">
-            <div class="navbar-logo">
-                <img src="img/zcasu-logo__1_-removebg-preview.png" alt="ZCASU">
-                <h2>Research Portal</h2>
-            </div>
-            <ul class="navbar-menu">
-                <li><a href="index.php">Home</a></li>
-                <?php if ($isAdmin): ?>
-                    <li><a href="admin.php">Admin</a></li>
-                    <li><a href="users.php">Users</a></li>
-                <?php endif; ?>
-                <li><a href="search.php">Search</a></li>
-                <li><a href="analytics.php" class="active">Analytics</a></li>
-                <li><a href="logout.php" style="color: var(--danger-color);">Logout</a></li>
-            </ul>
+    <div class="navbar-container">
+
+        <!-- University branding -->
+        <div class="navbar-logo">
+            <img src="assets/zcasu.png" alt="ZCAS University">
+            <h2>ZCAS University</h2>
         </div>
-    </nav>
+
+        <!-- Mobile hamburger button -->
+        <button
+            class="menu-toggle"
+            id="menuToggle"
+            type="button"
+            aria-label="Open navigation menu"
+            aria-expanded="false"
+            aria-controls="adminNavigation"
+        >
+            <span></span>
+            <span></span>
+            <span></span>
+        </button>
+
+        <!-- Navigation links -->
+        <ul class="navbar-menu" id="adminNavigation">
+                <li><a href="index.php">My Dashboard</a></li>
+                <li><a href="admin.php">Admin</a></li>
+                <li><a href="search.php">Search</a></li>
+                <li><a href="users.php">Manage Users</a></li>
+                <li><a href="ethics_review.php">Ethics Review</a></li>
+                <li><a href="analytics.php" class="active">Analytics</a></li>
+                <li><a href="letter_signatories.php">Letter Signatories</a></li>
+                <li><a href="logout.php" style="color: var(--danger-color);">Logout</a></li>
+
+        </ul>
+
+    </div>
+</nav>
 
     <div class="page-container">
         <div class="page-header">
@@ -264,20 +284,21 @@ try {
     </div>
 
     <script>
-        // Color scheme — BRAND ALIGNMENT: primary/secondary/accent used to be
-        // a generic navy/maroon/gold "university template" palette
-        // (#003366/#8B0000/#D4AF37) that doesn't match ZCAS University's
-        // actual brand. Now uses the real palette (navy/gold/grey); the
-        // remaining slots stay as distinct hues since a chart legend needs
-        // several visually separable colors, not just three brand tones.
+        // Chart text + grid styling to match the page design
+        Chart.defaults.font.family =  "'Poppins', sans-serif";
+        Chart.defaults.color = '#6b5a85';
+        Chart.defaults.borderColor = '#ece6f6';
+
+        // Colour scheme — brand purple and gold first, then tints that
+        // stay distinct enough to tell apart in a legend.
         const colors = {
-            primary: '#2E164E',   // ZCAS Navy
-            secondary: '#E4A024', // ZCAS Gold
-            accent: '#777383',    // ZCAS Grey
-            blue: '#3B7DBF',
-            green: '#28a745',
-            orange: '#ffc107',
-            purple: '#6610f2'
+            primary: '#2e164e',   // purple
+            secondary: '#e4a024', // gold
+            accent: '#4a2a7a',    // soft purple
+            blue: '#9a7bc9',      // lilac
+            green: '#2f7a4d',
+            orange: '#b87d0c',    // deep gold
+            purple: '#c9b6e4'     // light lilac
         };
 
         // Submissions by Type - Doughnut Chart
@@ -366,13 +387,13 @@ try {
                     label: 'Total Submissions',
                     data: <?php echo json_encode(array_values($monthlyData)); ?>,
                     borderColor: colors.primary,
-                    backgroundColor: 'rgba(0, 51, 102, 0.1)',
+                    backgroundColor: 'rgba(228, 160, 36, 0.15)',
                     tension: 0.4,
                     fill: true,
                     borderWidth: 3,
                     pointRadius: 5,
-                    pointBackgroundColor: colors.primary,
-                    pointBorderColor: '#fff',
+                    pointBackgroundColor: colors.secondary,
+                    pointBorderColor: colors.primary,
                     pointBorderWidth: 2,
                     pointHoverRadius: 7
                 }]
@@ -437,5 +458,44 @@ try {
         });
         <?php endif; ?>
     </script>
+    <script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    const menuToggle = document.getElementById('menuToggle');
+    const adminNavigation = document.getElementById('adminNavigation');
+
+    if (menuToggle && adminNavigation) {
+
+        menuToggle.addEventListener('click', function () {
+
+            const isOpen = adminNavigation.classList.toggle('show');
+
+            menuToggle.classList.toggle('active', isOpen);
+
+            menuToggle.setAttribute('aria-expanded', isOpen);
+
+            menuToggle.setAttribute(
+                'aria-label',
+                isOpen ? 'Close navigation menu' : 'Open navigation menu'
+            );
+        });
+
+        adminNavigation.querySelectorAll('a').forEach(function (link) {
+
+            link.addEventListener('click', function () {
+
+                adminNavigation.classList.remove('show');
+                menuToggle.classList.remove('active');
+
+                menuToggle.setAttribute('aria-expanded', 'false');
+                menuToggle.setAttribute('aria-label', 'Open navigation menu');
+
+            });
+
+        });
+    }
+
+});
+</script>
 </body>
 </html>
